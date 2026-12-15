@@ -1,0 +1,29 @@
+:root {
+  /* Opção 1 — Dark Executivo Sensatez */
+  --dark-bg: #0d0d10;
+  --dark-card: #151519;
+  --dark-elevated: #1c1c22;
+  --dark-border: #262630;
+  --dark-text: #f4f4f5;
+  --dark-muted: #a1a1aa;
+
+  /* Marca Sensatez */
+  --brand-gold: #d4a872;
+  --brand-gold-dark: #b8864b;
+  --brand-bronze: #5c3a21;
+
+  /* Status do Checklist & Vistorias */
+  --status-bom: #10b981;
+  --status-regular: #f59e0b;
+  --status-ruim: #ef4444;
+  --status-na: #71717a;
+  --status-untested: #64748b;
+
+  /* Aliases semânticos */
+  --surface-bg: var(--dark-bg);
+  --surface-card: var(--dark-card);
+  --surface-elevated: var(--dark-elevated);
+  --surface-border: var(--dark-border);
+  --text-primary: var(--dark-text);
+  --text-secondary: var(--dark-muted);
+}
