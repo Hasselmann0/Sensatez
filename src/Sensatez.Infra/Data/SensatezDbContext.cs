@@ -15,6 +15,11 @@ public class SensatezDbContext : DbContext
     public DbSet<LeaseContract> LeaseContracts => Set<LeaseContract>();
     public DbSet<RentCharge> RentCharges => Set<RentCharge>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<Inspection> Inspections => Set<Inspection>();
+    public DbSet<InspectionRoom> InspectionRooms => Set<InspectionRoom>();
+    public DbSet<InspectionChecklistItem> InspectionChecklistItems => Set<InspectionChecklistItem>();
+    public DbSet<InspectionPhoto> InspectionPhotos => Set<InspectionPhoto>();
+    public DbSet<InspectionOccurrence> InspectionOccurrences => Set<InspectionOccurrence>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

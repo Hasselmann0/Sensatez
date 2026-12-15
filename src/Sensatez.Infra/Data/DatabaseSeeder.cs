@@ -22,9 +22,17 @@ public static class DatabaseSeeder
         {
             var adminName = configuration["AdminSeed:FullName"] ?? "Administrador Sensatez";
             var adminEmail = configuration["AdminSeed:Email"] ?? "admin@sensatez.com.br";
-            var adminPassword = configuration["AdminSeed:Password"] ?? "Admin@2026!";
+            var adminPassword = configuration["AdminSeed:Password"];
 
-            if (!string.IsNullOrWhiteSpace(adminEmail) && !string.IsNullOrWhiteSpace(adminPassword))
+            if (string.IsNullOrWhiteSpace(adminPassword))
+            {
+                if (!isDevelopment)
+                {
+                    Console.Error.WriteLine(
+                        "[DatabaseSeeder] AdminSeed:Password não configurada fora de Development; seed de administrador ignorado.");
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(adminEmail))
             {
                 dbContext.Users.Add(new User
                 {
