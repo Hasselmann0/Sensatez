@@ -17,6 +17,244 @@ namespace Sensatez.Infra.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.12");
 
+            modelBuilder.Entity("Sensatez.Domain.Entities.Inspection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AccompaniedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AgreementsAndNotes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("ApproximateAreaSqm")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContractReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("InspectionDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InspectionTime")
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InspectorName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("InspectorUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsFurnished")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("KeysAndControlsCount")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("LeaseContractId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PdfObjectKey")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("PropertyId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InspectorUserId");
+
+                    b.HasIndex("LeaseContractId");
+
+                    b.HasIndex("PropertyId");
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("Inspections", (string)null);
+                });
+
+            modelBuilder.Entity("Sensatez.Domain.Entities.InspectionChecklistItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Condition")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("InspectionRoomId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsAiSuggested")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Observations")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InspectionRoomId", "SortOrder");
+
+                    b.ToTable("InspectionChecklistItems", (string)null);
+                });
+
+            modelBuilder.Entity("Sensatez.Domain.Entities.InspectionOccurrence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ActionPlan")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("InspectionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InspectionId", "SortOrder");
+
+                    b.ToTable("InspectionOccurrences", (string)null);
+                });
+
+            modelBuilder.Entity("Sensatez.Domain.Entities.InspectionPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("FileSizeBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("InspectionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("InspectionRoomId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsComplementary")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LocalDetail")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("TakenAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InspectionRoomId");
+
+                    b.HasIndex("ObjectKey")
+                        .IsUnique();
+
+                    b.HasIndex("InspectionId", "InspectionRoomId", "SortOrder");
+
+                    b.ToTable("InspectionPhotos", (string)null);
+                });
+
+            modelBuilder.Entity("Sensatez.Domain.Entities.InspectionRoom", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("InspectionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InspectorQuickNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RoomTemplateKey")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InspectionId", "SortOrder");
+
+                    b.ToTable("InspectionRooms", (string)null);
+                });
+
             modelBuilder.Entity("Sensatez.Domain.Entities.LeaseContract", b =>
                 {
                     b.Property<Guid>("Id")
@@ -417,6 +655,83 @@ namespace Sensatez.Infra.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("Sensatez.Domain.Entities.Inspection", b =>
+                {
+                    b.HasOne("Sensatez.Domain.Entities.User", "InspectorUser")
+                        .WithMany()
+                        .HasForeignKey("InspectorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sensatez.Domain.Entities.LeaseContract", "LeaseContract")
+                        .WithMany()
+                        .HasForeignKey("LeaseContractId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sensatez.Domain.Entities.Property", "Property")
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("InspectorUser");
+
+                    b.Navigation("LeaseContract");
+
+                    b.Navigation("Property");
+                });
+
+            modelBuilder.Entity("Sensatez.Domain.Entities.InspectionChecklistItem", b =>
+                {
+                    b.HasOne("Sensatez.Domain.Entities.InspectionRoom", "InspectionRoom")
+                        .WithMany("ChecklistItems")
+                        .HasForeignKey("InspectionRoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("InspectionRoom");
+                });
+
+            modelBuilder.Entity("Sensatez.Domain.Entities.InspectionOccurrence", b =>
+                {
+                    b.HasOne("Sensatez.Domain.Entities.Inspection", "Inspection")
+                        .WithMany("Occurrences")
+                        .HasForeignKey("InspectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Inspection");
+                });
+
+            modelBuilder.Entity("Sensatez.Domain.Entities.InspectionPhoto", b =>
+                {
+                    b.HasOne("Sensatez.Domain.Entities.Inspection", "Inspection")
+                        .WithMany("Photos")
+                        .HasForeignKey("InspectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Sensatez.Domain.Entities.InspectionRoom", "InspectionRoom")
+                        .WithMany("Photos")
+                        .HasForeignKey("InspectionRoomId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Inspection");
+
+                    b.Navigation("InspectionRoom");
+                });
+
+            modelBuilder.Entity("Sensatez.Domain.Entities.InspectionRoom", b =>
+                {
+                    b.HasOne("Sensatez.Domain.Entities.Inspection", "Inspection")
+                        .WithMany("Rooms")
+                        .HasForeignKey("InspectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Inspection");
+                });
+
             modelBuilder.Entity("Sensatez.Domain.Entities.LeaseContract", b =>
                 {
                     b.HasOne("Sensatez.Domain.Entities.Property", "Property")
@@ -456,6 +771,22 @@ namespace Sensatez.Infra.Migrations
                         .IsRequired();
 
                     b.Navigation("LeaseContract");
+                });
+
+            modelBuilder.Entity("Sensatez.Domain.Entities.Inspection", b =>
+                {
+                    b.Navigation("Occurrences");
+
+                    b.Navigation("Photos");
+
+                    b.Navigation("Rooms");
+                });
+
+            modelBuilder.Entity("Sensatez.Domain.Entities.InspectionRoom", b =>
+                {
+                    b.Navigation("ChecklistItems");
+
+                    b.Navigation("Photos");
                 });
 
             modelBuilder.Entity("Sensatez.Domain.Entities.LeaseContract", b =>

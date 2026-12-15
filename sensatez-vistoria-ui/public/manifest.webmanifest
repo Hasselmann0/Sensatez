@@ -1,0 +1,20 @@
+{
+  "name": "Sensatez Vistorias",
+  "short_name": "Vistorias",
+  "description": "Aplicativo PWA de vistorias imobiliárias em campo da Sensatez Administração Imobiliária.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0d0d10",
+  "background_color": "#0d0d10",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
