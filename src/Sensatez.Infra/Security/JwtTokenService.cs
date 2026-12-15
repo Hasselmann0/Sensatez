@@ -14,13 +14,12 @@ public class JwtTokenService(IConfiguration configuration) : IJwtTokenService
     {
         get
         {
-            var key = configuration["Jwt:SecretKey"]
-                ?? "Sensatez-MVP-SuperSecretKey-2026-Minimum32Bytes!";
+            var key = configuration["Jwt:SecretKey"];
 
             if (string.IsNullOrWhiteSpace(key) || Encoding.UTF8.GetByteCount(key) < 32)
             {
                 throw new InvalidOperationException(
-                    "A configuração 'Jwt:SecretKey' deve conter no mínimo 32 bytes (256 bits).");
+                    "A configuração 'Jwt:SecretKey' é obrigatória e deve conter no mínimo 32 bytes (256 bits).");
             }
 
             return key;
