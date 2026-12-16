@@ -49,7 +49,7 @@ public class TenantService(
 
         tenant.FullName = request.FullName.Trim();
         tenant.Email = request.Email?.Trim() ?? string.Empty;
-        tenant.Phone = request.Phone.Trim();
+        tenant.Phone = request.Phone?.Trim() ?? string.Empty;
         tenant.AdditionalInfo = request.AdditionalInfo?.Trim();
 
         await tenantRepository.SaveChangesAsync();

@@ -131,44 +131,44 @@
       <table class="w-full text-left border-collapse">
         <thead>
           <tr
-            class="border-b border-slate-200 dark:border-[#262630] text-[11px] font-medium text-slate-400 dark:text-zinc-500"
+            class="border-b border-slate-200 dark:border-[#262630] text-[11px] font-medium text-slate-400 dark:text-zinc-500 whitespace-nowrap"
           >
-            <th class="py-3.5 px-5">Proprietário / CPF-CNPJ ⌄</th>
-            <th class="py-3.5 px-4">Contato ⌄</th>
-            <th class="py-3.5 px-4">Conta Bancária & Pix ⌄</th>
-            <th class="py-3.5 px-4">Carteira ⌄</th>
-            <th class="py-3.5 px-5 text-right">Ações & Extrato</th>
+            <th class="py-3.5 px-3.5 xl:px-5">Proprietário / CPF-CNPJ ⌄</th>
+            <th class="py-3.5 px-3 xl:px-4">Contato ⌄</th>
+            <th class="py-3.5 px-3 xl:px-4">Conta Bancária & Pix ⌄</th>
+            <th class="py-3.5 px-3 xl:px-4">Carteira ⌄</th>
+            <th class="py-3.5 px-3.5 xl:px-5 text-right">Ações & Extrato</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-200 dark:divide-[#22222A] text-xs">
           @for (owner of filteredOwners(); track owner.id) {
             <tr class="hover:bg-slate-50/80 dark:hover:bg-[#1B1B22] transition-colors">
-              <td class="py-4 px-5">
-                <div class="flex items-center gap-3.5">
+              <td class="py-3.5 px-3.5 xl:px-5 max-w-[210px] xl:max-w-[260px]">
+                <div class="flex items-center gap-3">
                   <div
-                    class="w-9 h-9 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-[#1E1E26] flex items-center justify-center font-bold text-[#D4A872]"
+                    class="w-9 h-9 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-[#1E1E26] flex items-center justify-center font-bold text-[#D4A872] shrink-0"
                   >
                     {{ owner.fullName.charAt(0).toUpperCase() }}
                   </div>
-                  <div>
-                    <div class="font-bold text-slate-900 dark:text-zinc-100">
+                  <div class="min-w-0">
+                    <div class="font-bold text-slate-900 dark:text-zinc-100 truncate" [title]="owner.fullName">
                       {{ owner.fullName }}
                     </div>
-                    <div class="text-[11px] text-slate-400 font-mono">
+                    <div class="text-[11px] text-slate-400 font-mono whitespace-nowrap">
                       {{ owner.document | cpfCnpj }}
                     </div>
                   </div>
                 </div>
               </td>
-              <td class="py-4 px-4 space-y-1">
-                <div>{{ owner.email || 'E-mail não inf.' }}</div>
-                <div class="flex items-center gap-2">
-                  <span class="text-slate-400">{{ owner.phone | phoneBr }}</span>
+              <td class="py-3.5 px-3 xl:px-4 space-y-1 max-w-[190px] xl:max-w-[230px]">
+                <div class="truncate" [title]="owner.email || 'E-mail não inf.'">{{ owner.email || 'E-mail não inf.' }}</div>
+                <div class="flex items-center gap-2 whitespace-nowrap">
+                  <span class="text-slate-400">{{ owner.phone ? (owner.phone | phoneBr) : 'Celular não inf.' }}</span>
                   <app-whatsapp-button [phone]="owner.phone" label="Chat" />
                 </div>
               </td>
-              <td class="py-4 px-4 space-y-1">
-                <div class="text-slate-600 dark:text-zinc-300">
+              <td class="py-3.5 px-3 xl:px-4 space-y-1 max-w-[200px] xl:max-w-[240px]">
+                <div class="text-slate-600 dark:text-zinc-300 truncate">
                   {{ owner.bankName || 'Banco não inf.' }}
                   @if (owner.bankAgency || owner.bankAccount) {
                     <span class="text-[11px] text-slate-400">
@@ -178,23 +178,23 @@
                 </div>
                 <app-pix-copy-button [pixKey]="owner.pixKey" />
               </td>
-              <td class="py-4 px-4">
+              <td class="py-3.5 px-3 xl:px-4 whitespace-nowrap">
                 <button
                   type="button"
                   (click)="goToOwnerProperties(owner.id)"
-                  class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-500/15 text-blue-500 border border-blue-500/30 hover:bg-blue-500/25"
+                  class="px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap bg-blue-500/15 text-blue-500 border border-blue-500/30 hover:bg-blue-500/25"
                   title="Filtrar imóveis deste proprietário"
                 >
                   🏠 {{ owner.propertiesCount }} imóveis →
                 </button>
               </td>
-              <td class="py-4 px-5 text-right whitespace-nowrap space-x-1.5">
+              <td class="py-3.5 px-3.5 xl:px-5 text-right whitespace-nowrap space-x-1.5">
                 <button
                   type="button"
                   (click)="openStatementModal(owner)"
-                  class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#D4A872] text-zinc-950 hover:brightness-105"
+                  class="px-2.5 xl:px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap bg-[#D4A872] text-zinc-950 hover:brightness-105"
                 >
-                  📄 Extrato Mensal
+                  📄 <span class="xl:hidden">Extrato</span><span class="hidden xl:inline">Extrato Mensal</span>
                 </button>
                 <button
                   type="button"
@@ -208,8 +208,9 @@
                     type="button"
                     (click)="ownersStore.deactivateOwner(owner.id)"
                     class="px-2.5 py-1 rounded-lg text-xs text-rose-500 hover:bg-rose-500/10"
+                    title="Inativar Proprietário"
                   >
-                    🚫 Inativar
+                    🚫 <span class="hidden 2xl:inline">Inativar</span>
                   </button>
                 }
               </td>
@@ -282,15 +283,18 @@
             />
           </div>
           <div>
-            <label class="block text-xs font-medium mb-1">Telefone / WhatsApp *</label>
+            <label class="block text-xs font-medium mb-1">Telefone / WhatsApp</label>
             <input
               type="text"
               formControlName="phone"
               (input)="onPhoneInput($event)"
               maxlength="15"
-              placeholder="(41) 99849-3917"
+              placeholder="Opcional — (41) 99849-3917"
               class="w-full px-3 py-2.5 rounded-xl text-xs bg-slate-50 dark:bg-[#1C1C24] border border-slate-200 dark:border-zinc-700"
             />
+            @if (ownerForm.controls.phone.touched && ownerForm.controls.phone.errors?.['invalidPhone']) {
+              <span class="text-[10px] text-rose-500">Informe DDD + número (10 ou 11 dígitos) ou deixe vazio.</span>
+            }
           </div>
         </div>
 

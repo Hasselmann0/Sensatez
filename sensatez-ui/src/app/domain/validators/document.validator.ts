@@ -99,5 +99,16 @@ export class DocumentValidator {
         : { invalidDocument: 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.' };
     };
   }
+
+  static phoneBrOptionalValidator(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const raw = control.value;
+      if (!raw || !String(raw).trim()) return null;
+      const digits = DocumentValidator.clean(raw);
+      return digits.length >= 10 && digits.length <= 11
+        ? null
+        : { invalidPhone: 'Informe DDD + número (10 ou 11 dígitos) ou deixe vazio.' };
+    };
+  }
 }
 

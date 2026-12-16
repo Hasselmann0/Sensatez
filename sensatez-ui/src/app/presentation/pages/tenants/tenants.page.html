@@ -60,7 +60,7 @@
 
         <div class="space-y-1 text-xs pt-2 border-t border-slate-100 dark:border-[#22222A]">
           <div class="text-slate-600 dark:text-zinc-300">✉️ {{ t.email || 'E-mail não inf.' }}</div>
-          <div class="text-slate-500 dark:text-zinc-400">📱 {{ t.phone | phoneBr }}</div>
+          <div class="text-slate-500 dark:text-zinc-400">📱 {{ t.phone ? (t.phone | phoneBr) : 'Celular não inf.' }}</div>
           @if (t.additionalInfo) {
             <div class="text-[11px] text-slate-400 italic pt-1">
               "{{ t.additionalInfo }}"
@@ -110,44 +110,57 @@
       <table class="w-full text-left border-collapse">
         <thead>
           <tr
-            class="border-b border-slate-200 dark:border-[#262630] text-[11px] font-medium text-slate-400 dark:text-zinc-500"
+            class="border-b border-slate-200 dark:border-[#262630] text-[11px] font-medium text-slate-400 dark:text-zinc-500 whitespace-nowrap"
           >
-            <th class="py-3.5 px-5">Inquilino / CPF-CNPJ ⌄</th>
-            <th class="py-3.5 px-4">E-mail ⌄</th>
-            <th class="py-3.5 px-4">Telefone / WhatsApp ⌄</th>
-            <th class="py-3.5 px-4">Informações Adicionais ⌄</th>
-            <th class="py-3.5 px-5 text-right">Ações</th>
+            <th class="py-3.5 px-3.5 xl:px-5">Inquilino / CPF-CNPJ ⌄</th>
+            <th class="py-3.5 px-3 xl:px-4">E-mail ⌄</th>
+            <th class="py-3.5 px-3 xl:px-4">Telefone / WhatsApp ⌄</th>
+            <th class="hidden xl:table-cell py-3.5 px-4">Informações Adicionais ⌄</th>
+            <th class="py-3.5 px-3.5 xl:px-5 text-right">Ações</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-200 dark:divide-[#22222A] text-xs">
           @for (t of filteredTenants(); track t.id) {
             <tr class="hover:bg-slate-50/80 dark:hover:bg-[#1B1B22] transition-colors">
-              <td class="py-4 px-5">
-                <div class="flex items-center gap-3.5">
+              <td class="py-3.5 px-3.5 xl:px-5 max-w-[220px] xl:max-w-[260px]">
+                <div class="flex items-center gap-3">
                   <div
-                    class="w-9 h-9 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-[#1E1E26] flex items-center justify-center font-bold text-[#D4A872]"
+                    class="w-9 h-9 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-[#1E1E26] flex items-center justify-center font-bold text-[#D4A872] shrink-0"
                   >
                     {{ t.fullName.charAt(0).toUpperCase() }}
                   </div>
-                  <div>
-                    <div class="font-bold text-slate-900 dark:text-zinc-100">{{ t.fullName }}</div>
-                    <div class="text-[11px] text-slate-400 font-mono">{{ t.document | cpfCnpj }}</div>
+                  <div class="min-w-0">
+                    <div class="font-bold text-slate-900 dark:text-zinc-100 truncate" [title]="t.fullName">
+                      {{ t.fullName }}
+                    </div>
+                    <div class="text-[11px] text-slate-400 font-mono whitespace-nowrap">
+                      {{ t.document | cpfCnpj }}
+                    </div>
+                    @if (t.additionalInfo) {
+                      <div class="xl:hidden text-[11px] text-slate-400 italic truncate mt-0.5" [title]="t.additionalInfo">
+                        {{ t.additionalInfo }}
+                      </div>
+                    }
                   </div>
                 </div>
               </td>
-              <td class="py-4 px-4">{{ t.email || '-' }}</td>
-              <td class="py-4 px-4 space-x-2">
-                <span>{{ t.phone | phoneBr }}</span>
-                <app-whatsapp-button [phone]="t.phone" label="WhatsApp" />
+              <td class="py-3.5 px-3 xl:px-4 max-w-[180px] xl:max-w-[220px]">
+                <span class="truncate block" [title]="t.email || '-'">{{ t.email || '-' }}</span>
               </td>
-              <td class="py-4 px-4 text-slate-500 dark:text-zinc-400 max-w-xs truncate">
+              <td class="py-3.5 px-3 xl:px-4 whitespace-nowrap">
+                <div class="inline-flex items-center gap-2">
+                  <span>{{ t.phone | phoneBr }}</span>
+                  <app-whatsapp-button [phone]="t.phone" label="WhatsApp" />
+                </div>
+              </td>
+              <td class="hidden xl:table-cell py-3.5 px-4 text-slate-500 dark:text-zinc-400 max-w-[220px] 2xl:max-w-xs truncate" [title]="t.additionalInfo || ''">
                 {{ t.additionalInfo || '-' }}
               </td>
-              <td class="py-4 px-5 text-right whitespace-nowrap space-x-1.5">
+              <td class="py-3.5 px-3.5 xl:px-5 text-right whitespace-nowrap space-x-1.5">
                 <button
                   type="button"
                   (click)="openHistoryDrawer(t)"
-                  class="px-3 py-1 rounded-lg text-xs font-semibold bg-slate-900 text-white dark:bg-zinc-800"
+                  class="px-2.5 xl:px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap bg-slate-900 text-white dark:bg-zinc-800"
                 >
                   📋 Contratos
                 </button>
@@ -163,8 +176,9 @@
                     type="button"
                     (click)="tenantsStore.deactivateTenant(t.id)"
                     class="px-2.5 py-1 rounded-lg text-xs text-rose-500 hover:bg-rose-500/10"
+                    title="Inativar Inquilino"
                   >
-                    🚫 Inativar
+                    🚫 <span class="hidden 2xl:inline">Inativar</span>
                   </button>
                 }
               </td>
@@ -236,15 +250,18 @@
             />
           </div>
           <div>
-            <label class="block text-xs font-medium mb-1">Telefone / WhatsApp *</label>
+            <label class="block text-xs font-medium mb-1">Telefone / WhatsApp</label>
             <input
               type="text"
               formControlName="phone"
               (input)="onPhoneInput($event)"
               maxlength="15"
-              placeholder="(41) 99849-3917"
+              placeholder="Opcional — (41) 99849-3917"
               class="w-full px-3 py-2.5 rounded-xl text-xs bg-slate-50 dark:bg-[#1C1C24] border border-slate-200 dark:border-zinc-700"
             />
+            @if (tenantForm.controls.phone.touched && tenantForm.controls.phone.errors?.['invalidPhone']) {
+              <span class="text-[10px] text-rose-500">Informe DDD + número (10 ou 11 dígitos) ou deixe vazio.</span>
+            }
           </div>
         </div>
 

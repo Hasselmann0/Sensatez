@@ -48,7 +48,7 @@ export class TenantsPageComponent implements OnInit {
     fullName: ['', Validators.required],
     document: ['', [Validators.required, DocumentValidator.cpfOrCnpjValidator()]],
     email: ['', [Validators.email]],
-    phone: ['', Validators.required],
+    phone: ['', [DocumentValidator.phoneBrOptionalValidator()]],
     additionalInfo: ['']
   });
 
@@ -126,7 +126,7 @@ export class TenantsPageComponent implements OnInit {
         {
           fullName: raw.fullName,
           email: raw.email.trim() || null,
-          phone: raw.phone.replace(/\D/g, ''),
+          phone: raw.phone.replace(/\D/g, '') || null,
           additionalInfo: raw.additionalInfo || null
         },
         () => this.formModalOpen.set(false)
@@ -137,7 +137,7 @@ export class TenantsPageComponent implements OnInit {
           fullName: raw.fullName,
           document: raw.document.replace(/\D/g, ''),
           email: raw.email.trim() || null,
-          phone: raw.phone.replace(/\D/g, ''),
+          phone: raw.phone.replace(/\D/g, '') || null,
           additionalInfo: raw.additionalInfo || null
         },
         () => this.formModalOpen.set(false)

@@ -17,8 +17,8 @@ public class UpdateTenantRequestValidator : AbstractValidator<UpdateTenantReques
             .When(x => !string.IsNullOrWhiteSpace(x.Email));
 
         RuleFor(x => x.Phone)
-            .NotEmpty().WithMessage("O telefone é obrigatório.")
-            .Length(10, 20).WithMessage("O telefone deve ter entre 10 e 20 caracteres.");
+            .Length(10, 20).WithMessage("O telefone deve ter entre 10 e 20 caracteres.")
+            .When(x => !string.IsNullOrWhiteSpace(x.Phone));
 
         RuleFor(x => x.AdditionalInfo)
             .MaximumLength(1000).WithMessage("As informações complementares devem ter no máximo 1000 caracteres.");

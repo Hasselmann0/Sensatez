@@ -49,7 +49,7 @@ public class OwnerService(
 
         owner.FullName = request.FullName.Trim();
         owner.Email = request.Email?.Trim() ?? string.Empty;
-        owner.Phone = request.Phone.Trim();
+        owner.Phone = request.Phone?.Trim() ?? string.Empty;
         owner.PixKey = request.PixKey?.Trim();
         owner.BankName = request.BankName?.Trim();
         owner.BankAgency = request.BankAgency?.Trim();

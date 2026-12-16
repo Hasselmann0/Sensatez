@@ -4,7 +4,7 @@ public record CreateOwnerRequest(
     string FullName,
     string Document,
     string? Email,
-    string Phone,
+    string? Phone,
     string? PixKey = null,
     string? BankName = null,
     string? BankAgency = null,

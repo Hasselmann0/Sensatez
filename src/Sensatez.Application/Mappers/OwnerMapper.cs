@@ -11,7 +11,7 @@ public static class OwnerMapper
         FullName = request.FullName.Trim(),
         Document = request.Document.Trim(),
         Email = request.Email?.Trim() ?? string.Empty,
-        Phone = request.Phone.Trim(),
+        Phone = request.Phone?.Trim() ?? string.Empty,
         PixKey = request.PixKey?.Trim(),
         BankName = request.BankName?.Trim(),
         BankAgency = request.BankAgency?.Trim(),

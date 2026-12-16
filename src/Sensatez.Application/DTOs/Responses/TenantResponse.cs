@@ -5,7 +5,7 @@ public record TenantResponse(
     string FullName,
     string Document,
     string? Email,
-    string Phone,
+    string? Phone,
     string? AdditionalInfo,
     bool IsActive,
     DateTime CreatedAt);

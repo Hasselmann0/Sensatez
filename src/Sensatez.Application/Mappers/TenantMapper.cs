@@ -11,7 +11,7 @@ public static class TenantMapper
         FullName = request.FullName.Trim(),
         Document = request.Document.Trim(),
         Email = request.Email?.Trim() ?? string.Empty,
-        Phone = request.Phone.Trim(),
+        Phone = request.Phone?.Trim() ?? string.Empty,
         AdditionalInfo = request.AdditionalInfo?.Trim()
     };
 

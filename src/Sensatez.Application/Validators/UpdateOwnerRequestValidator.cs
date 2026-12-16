@@ -17,8 +17,8 @@ public class UpdateOwnerRequestValidator : AbstractValidator<UpdateOwnerRequest>
             .When(x => !string.IsNullOrWhiteSpace(x.Email));
 
         RuleFor(x => x.Phone)
-            .NotEmpty().WithMessage("O telefone é obrigatório.")
-            .Length(10, 20).WithMessage("O telefone deve ter entre 10 e 20 caracteres.");
+            .Length(10, 20).WithMessage("O telefone deve ter entre 10 e 20 caracteres.")
+            .When(x => !string.IsNullOrWhiteSpace(x.Phone));
 
         RuleFor(x => x.PixKey)
             .MaximumLength(150).WithMessage("A chave Pix deve ter no máximo 150 caracteres.");

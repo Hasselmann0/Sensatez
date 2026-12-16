@@ -4,6 +4,6 @@ public record CreateTenantRequest(
     string FullName,
     string Document,
     string? Email,
-    string Phone,
+    string? Phone,
     string? AdditionalInfo = null);
 

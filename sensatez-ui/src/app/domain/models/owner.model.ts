@@ -2,7 +2,7 @@ export interface CreateOwnerRequest {
   fullName: string;
   document: string;
   email?: string | null;
-  phone: string;
+  phone?: string | null;
   pixKey?: string | null;
   bankName?: string | null;
   bankAgency?: string | null;
@@ -13,7 +13,7 @@ export interface CreateOwnerRequest {
 export interface UpdateOwnerRequest {
   fullName: string;
   email?: string | null;
-  phone: string;
+  phone?: string | null;
   pixKey?: string | null;
   bankName?: string | null;
   bankAgency?: string | null;
@@ -26,7 +26,7 @@ export interface OwnerResponse {
   fullName: string;
   document: string;
   email: string | null;
-  phone: string;
+  phone: string | null;
   pixKey: string | null;
   bankName: string | null;
   bankAgency: string | null;

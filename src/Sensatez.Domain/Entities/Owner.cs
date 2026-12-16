@@ -6,7 +6,7 @@ public class Owner
     public required string FullName { get; set; }
     public required string Document { get; set; } // CPF (11) ou CNPJ (14) apenas dígitos
     public string Email { get; set; } = string.Empty;
-    public required string Phone { get; set; }
+    public string Phone { get; set; } = string.Empty;
     public string? PixKey { get; set; }
     public string? BankName { get; set; }
     public string? BankAgency { get; set; }

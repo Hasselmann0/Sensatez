@@ -5,7 +5,7 @@ public record OwnerResponse(
     string FullName,
     string Document,
     string? Email,
-    string Phone,
+    string? Phone,
     string? PixKey,
     string? BankName,
     string? BankAgency,
