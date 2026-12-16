@@ -54,5 +54,14 @@ public class ContractsController(ILeaseContractService contractService) : Contro
         var contract = await contractService.ReadjustAsync(id, request);
         return Ok(contract);
     }
+
+    [HttpPut("{id:guid}/tenants")]
+    public async Task<ActionResult<LeaseContractResponse>> UpdateTenants(
+        Guid id,
+        [FromBody] UpdateContractTenantsRequest request)
+    {
+        var contract = await contractService.UpdateTenantsAsync(id, request);
+        return Ok(contract);
+    }
 }
 

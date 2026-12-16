@@ -1,4 +1,5 @@
 import { CalendarVisualStatus, ChargeStatus } from '../enums/domain-enums';
+import { ContractTenantItem } from './lease-contract.model';
 
 export interface CalendarChargeItemResponse {
   chargeId: string;
@@ -41,7 +42,8 @@ export interface RentChargeDetailResponse {
   ownerPixKey: string | null;
   tenantId: string;
   tenantName: string;
-  tenantPhone: string;
+  tenantPhone: string | null;
+  tenants?: ContractTenantItem[];
   referenceYear: number;
   referenceMonth: number;
   dueDate: string;
@@ -91,7 +93,8 @@ export interface OverdueChargeItemResponse {
   propertyAddress: string;
   tenantId: string;
   tenantName: string;
-  tenantPhone: string;
+  tenantPhone: string | null;
+  tenants?: ContractTenantItem[];
   ownerName: string;
   referenceYear: number;
   referenceMonth: number;

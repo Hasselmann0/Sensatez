@@ -34,5 +34,6 @@ public record RentChargeDetailResponse(
     bool IsTransferredToOwner,
     DateTime? TransferredToOwnerAt,
     string? Notes,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    IReadOnlyList<ContractTenantItemResponse> Tenants);
 

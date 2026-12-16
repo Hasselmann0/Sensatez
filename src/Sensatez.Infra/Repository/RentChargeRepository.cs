@@ -17,11 +17,15 @@ public class RentChargeRepository(SensatezDbContext context) : IRentChargeReposi
     public async Task<IReadOnlyList<RentCharge>> GetByMonthAsync(int year, int month) =>
         await context.RentCharges
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(ch => ch.LeaseContract)
                 .ThenInclude(c => c.Property)
                     .ThenInclude(p => p.Owner)
             .Include(ch => ch.LeaseContract)
                 .ThenInclude(c => c.Tenant)
+            .Include(ch => ch.LeaseContract)
+                .ThenInclude(c => c.ContractTenants)
+                    .ThenInclude(ct => ct.Tenant)
             .Where(ch =>
                 ch.IsActive &&
                 ch.ReferenceYear == year &&
@@ -33,11 +37,15 @@ public class RentChargeRepository(SensatezDbContext context) : IRentChargeReposi
     public async Task<IReadOnlyList<RentCharge>> GetByOwnerAndMonthAsync(Guid ownerId, int year, int month) =>
         await context.RentCharges
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(ch => ch.LeaseContract)
                 .ThenInclude(c => c.Property)
                     .ThenInclude(p => p.Owner)
             .Include(ch => ch.LeaseContract)
                 .ThenInclude(c => c.Tenant)
+            .Include(ch => ch.LeaseContract)
+                .ThenInclude(c => c.ContractTenants)
+                    .ThenInclude(ct => ct.Tenant)
             .Where(ch =>
                 ch.IsActive &&
                 ch.ReferenceYear == year &&
@@ -50,11 +58,15 @@ public class RentChargeRepository(SensatezDbContext context) : IRentChargeReposi
     public async Task<IReadOnlyList<RentCharge>> GetOverdueAsync(DateOnly today) =>
         await context.RentCharges
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(ch => ch.LeaseContract)
                 .ThenInclude(c => c.Property)
                     .ThenInclude(p => p.Owner)
             .Include(ch => ch.LeaseContract)
                 .ThenInclude(c => c.Tenant)
+            .Include(ch => ch.LeaseContract)
+                .ThenInclude(c => c.ContractTenants)
+                    .ThenInclude(ct => ct.Tenant)
             .Where(ch =>
                 ch.IsActive &&
                 ch.Status == ChargeStatus.Pending &&
@@ -65,11 +77,15 @@ public class RentChargeRepository(SensatezDbContext context) : IRentChargeReposi
     public async Task<IReadOnlyList<RentCharge>> GetDueSoonAsync(DateOnly today, DateOnly limitDate) =>
         await context.RentCharges
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(ch => ch.LeaseContract)
                 .ThenInclude(c => c.Property)
                     .ThenInclude(p => p.Owner)
             .Include(ch => ch.LeaseContract)
                 .ThenInclude(c => c.Tenant)
+            .Include(ch => ch.LeaseContract)
+                .ThenInclude(c => c.ContractTenants)
+                    .ThenInclude(ct => ct.Tenant)
             .Where(ch =>
                 ch.IsActive &&
                 ch.Status == ChargeStatus.Pending &&
@@ -81,11 +97,15 @@ public class RentChargeRepository(SensatezDbContext context) : IRentChargeReposi
     public async Task<IReadOnlyList<RentCharge>> GetPendingOwnerTransfersAsync() =>
         await context.RentCharges
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(ch => ch.LeaseContract)
                 .ThenInclude(c => c.Property)
                     .ThenInclude(p => p.Owner)
             .Include(ch => ch.LeaseContract)
                 .ThenInclude(c => c.Tenant)
+            .Include(ch => ch.LeaseContract)
+                .ThenInclude(c => c.ContractTenants)
+                    .ThenInclude(ct => ct.Tenant)
             .Where(ch =>
                 ch.IsActive &&
                 ch.Status == ChargeStatus.Paid &&
@@ -96,20 +116,28 @@ public class RentChargeRepository(SensatezDbContext context) : IRentChargeReposi
     public async Task<RentCharge?> GetByIdWithDetailsAsync(Guid id) =>
         await context.RentCharges
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(ch => ch.LeaseContract)
                 .ThenInclude(c => c.Property)
                     .ThenInclude(p => p.Owner)
             .Include(ch => ch.LeaseContract)
                 .ThenInclude(c => c.Tenant)
+            .Include(ch => ch.LeaseContract)
+                .ThenInclude(c => c.ContractTenants)
+                    .ThenInclude(ct => ct.Tenant)
             .FirstOrDefaultAsync(ch => ch.Id == id);
 
     public async Task<RentCharge?> GetByIdForUpdateAsync(Guid id) =>
         await context.RentCharges
+            .AsSplitQuery()
             .Include(ch => ch.LeaseContract)
                 .ThenInclude(c => c.Property)
                     .ThenInclude(p => p.Owner)
             .Include(ch => ch.LeaseContract)
                 .ThenInclude(c => c.Tenant)
+            .Include(ch => ch.LeaseContract)
+                .ThenInclude(c => c.ContractTenants)
+                    .ThenInclude(ct => ct.Tenant)
             .FirstOrDefaultAsync(ch => ch.Id == id);
 
     public async Task SaveChangesAsync() =>

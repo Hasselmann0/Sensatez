@@ -1,8 +1,22 @@
 import { ChargeStatus, ContractStatus, ReadjustmentIndex } from '../enums/domain-enums';
 
+export interface ContractTenantItem {
+  tenantId: string;
+  fullName: string;
+  document: string;
+  phone: string | null;
+  isPrimary: boolean;
+  sortOrder: number;
+}
+
+export interface UpdateContractTenantsRequest {
+  tenantIds: string[];
+}
+
 export interface CreateLeaseContractRequest {
   propertyId: string;
-  tenantId: string;
+  tenantId?: string;
+  tenantIds?: string[];
   startDate: string;
   endDate: string;
   dueDay: number;
@@ -63,5 +77,6 @@ export interface LeaseContractResponse {
   isActive: boolean;
   createdAt: string;
   charges?: ContractChargeSummaryItem[];
+  tenants?: ContractTenantItem[];
 }
 

@@ -15,5 +15,6 @@ public interface ILeaseContractService
     Task<LeaseContractResponse> GetByIdAsync(Guid id);
     Task<LeaseContractResponse> TerminateAsync(Guid id, TerminateContractRequest request);
     Task<LeaseContractResponse> ReadjustAsync(Guid id, ReadjustContractRequest request);
+    Task<LeaseContractResponse> UpdateTenantsAsync(Guid id, UpdateContractTenantsRequest request);
 }
 

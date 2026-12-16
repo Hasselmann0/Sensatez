@@ -7,7 +7,8 @@ import {
   CreateLeaseContractRequest,
   LeaseContractResponse,
   ReadjustContractRequest,
-  TerminateContractRequest
+  TerminateContractRequest,
+  UpdateContractTenantsRequest
 } from '../../../domain/models/lease-contract.model';
 import { ContractPort } from '../../../domain/ports/contract.port';
 
@@ -46,6 +47,10 @@ export class HttpContractAdapter extends ContractPort {
 
   override readjust(id: string, request: ReadjustContractRequest): Observable<LeaseContractResponse> {
     return this.http.post<LeaseContractResponse>(`${this.baseUrl}/${id}/readjust`, request);
+  }
+
+  override updateTenants(id: string, request: UpdateContractTenantsRequest): Observable<LeaseContractResponse> {
+    return this.http.put<LeaseContractResponse>(`${this.baseUrl}/${id}/tenants`, request);
   }
 }
 

@@ -14,6 +14,7 @@ public interface ILeaseContractRepository
         Guid? propertyId = null,
         Guid? tenantId = null,
         int? expiringWithinDays = null);
+    Task ReplaceContractTenantsAsync(Guid contractId, IEnumerable<LeaseContractTenant> items);
     Task SaveChangesAsync();
 }
 

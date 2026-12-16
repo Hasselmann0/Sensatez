@@ -169,14 +169,18 @@ public class RentChargeService(
                 interestPct,
                 ch.DiscountAmount);
 
+            var tenants = LeaseContractMapper.GetOrderedTenants(contract);
+            var tenantDisplayName = LeaseContractMapper.FormatTenantsDisplayName(contract);
+            var tenantPhone = LeaseContractMapper.GetPrimaryTenantPhone(contract);
+
             return new OverdueChargeItemResponse(
                 ch.Id,
                 ch.LeaseContractId,
                 property?.Id ?? Guid.Empty,
                 address,
                 contract?.TenantId ?? Guid.Empty,
-                contract?.Tenant?.FullName ?? string.Empty,
-                contract?.Tenant?.Phone ?? string.Empty,
+                tenantDisplayName,
+                tenantPhone,
                 property?.Owner?.FullName ?? string.Empty,
                 ch.ReferenceYear,
                 ch.ReferenceMonth,
@@ -186,7 +190,8 @@ public class RentChargeService(
                 penalty,
                 interest,
                 updatedTotal,
-                ch.Notes);
+                ch.Notes,
+                tenants);
         })
         .OrderByDescending(i => i.DaysOverdue)
         .ToList();

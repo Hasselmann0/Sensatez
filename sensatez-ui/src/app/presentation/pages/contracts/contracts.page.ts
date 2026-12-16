@@ -1,6 +1,13 @@
 import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  FormArray,
+  FormBuilder,
+  FormControl,
+  FormsModule,
+  ReactiveFormsModule,
+  Validators
+} from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { ContractsStore } from '../../../application/use-cases/contracts/contracts.store';
 import { PropertiesStore } from '../../../application/use-cases/properties/properties.store';
@@ -11,14 +18,18 @@ import {
   READJUSTMENT_INDEX_META,
   ReadjustmentIndex
 } from '../../../domain/enums/domain-enums';
-import { LeaseContractResponse } from '../../../domain/models/lease-contract.model';
+import {
+  ContractTenantItem,
+  LeaseContractResponse
+} from '../../../domain/models/lease-contract.model';
 import { CpfCnpjPipe } from '../../pipes/format.pipes';
 import {
   StatusBadgeComponent,
   StatusStripItem,
   StatusSummaryStripComponent,
   TabItem,
-  UnderlineTabsComponent
+  UnderlineTabsComponent,
+  WhatsappButtonComponent
 } from '../../shared/components/ui-primitives';
 
 @Component({
@@ -33,7 +44,8 @@ import {
     CpfCnpjPipe,
     UnderlineTabsComponent,
     StatusSummaryStripComponent,
-    StatusBadgeComponent
+    StatusBadgeComponent,
+    WhatsappButtonComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './contracts.page.html',
@@ -58,6 +70,8 @@ export class ContractsPageComponent implements OnInit {
   readonly detailDrawerOpen = signal<boolean>(false);
   readonly showReadjustBox = signal<boolean>(false);
   readonly showTerminateBox = signal<boolean>(false);
+  readonly showEditTenantsBox = signal<boolean>(false);
+  readonly editTenantIds = signal<string[]>([]);
 
   readjustPercentage = 4.5;
   readjustEffectiveDate = new Date().toISOString().slice(0, 10);
@@ -70,7 +84,7 @@ export class ContractsPageComponent implements OnInit {
 
   readonly contractForm = this.fb.nonNullable.group({
     propertyId: ['', Validators.required],
-    tenantId: ['', Validators.required],
+    tenantIds: this.fb.array([this.createTenantControl()]),
     startDate: [new Date().toISOString().slice(0, 10), Validators.required],
     endDate: ['', Validators.required],
     dueDay: [10, [Validators.required, Validators.min(1), Validators.max(31)]],
@@ -95,7 +109,12 @@ export class ContractsPageComponent implements OnInit {
         return (
           c.propertyAddress.toLowerCase().includes(search) ||
           c.tenantName.toLowerCase().includes(search) ||
-          c.ownerName.toLowerCase().includes(search)
+          c.ownerName.toLowerCase().includes(search) ||
+          (c.tenants ?? []).some(
+            t =>
+              t.fullName.toLowerCase().includes(search) ||
+              t.document.includes(search)
+          )
         );
       }
       return true;
@@ -181,7 +200,85 @@ export class ContractsPageComponent implements OnInit {
     this.contractsStore.loadContracts(checked ? { expiringWithinDays: 45 } : undefined);
   }
 
+  get tenantIdsArray(): FormArray<FormControl<string>> {
+    return this.contractForm.controls.tenantIds;
+  }
+
+  private createTenantControl(value = ''): FormControl<string> {
+    return this.fb.nonNullable.control(value, Validators.required);
+  }
+
+  private resetTenantIdsArray(): void {
+    this.tenantIdsArray.clear();
+    this.tenantIdsArray.push(this.createTenantControl());
+  }
+
+  addTenantSlot(): void {
+    if (this.tenantIdsArray.length >= 20) return;
+    this.tenantIdsArray.push(this.createTenantControl());
+  }
+
+  removeTenantSlot(index: number): void {
+    if (this.tenantIdsArray.length <= 1) return;
+    this.tenantIdsArray.removeAt(index);
+  }
+
+  promoteTenantSlotToPrimary(index: number): void {
+    if (index <= 0 || index >= this.tenantIdsArray.length) return;
+    const ctrl = this.tenantIdsArray.at(index);
+    this.tenantIdsArray.removeAt(index);
+    this.tenantIdsArray.insert(0, ctrl);
+  }
+
+  isTenantSelectedElsewhere(tenantId: string, currentIndex: number): boolean {
+    if (!tenantId) return false;
+    return this.tenantIdsArray
+      .getRawValue()
+      .some((id, idx) => idx !== currentIndex && id === tenantId);
+  }
+
+  hasDuplicateTenants(): boolean {
+    const values = this.tenantIdsArray.getRawValue().filter(Boolean);
+    return new Set(values).size !== values.length;
+  }
+
+  getPrimaryTenantName(c: LeaseContractResponse): string {
+    return (
+      c.tenants?.find(t => t.isPrimary)?.fullName ??
+      c.tenants?.[0]?.fullName ??
+      c.tenantName
+    );
+  }
+
+  getCoTenantsCount(c: LeaseContractResponse): number {
+    return Math.max(0, (c.tenants?.length ?? 1) - 1);
+  }
+
+  getCoTenantsNames(c: LeaseContractResponse): string {
+    if (c.tenants && c.tenants.length > 0) {
+      return c.tenants.map(t => t.fullName).join(', ');
+    }
+    return c.tenantName;
+  }
+
+  getContractTenants(c: LeaseContractResponse): ContractTenantItem[] {
+    if (c.tenants && c.tenants.length > 0) {
+      return c.tenants;
+    }
+    return [
+      {
+        tenantId: c.tenantId,
+        fullName: c.tenantName,
+        document: '',
+        phone: null,
+        isPrimary: true,
+        sortOrder: 0
+      }
+    ];
+  }
+
   openNewContractModal(preselectedPropertyId?: string): void {
+    this.resetTenantIdsArray();
     this.applyDurationMonths(12);
     if (preselectedPropertyId) {
       this.contractForm.patchValue({ propertyId: preselectedPropertyId });
@@ -213,12 +310,16 @@ export class ContractsPageComponent implements OnInit {
   }
 
   submitNewContract(): void {
-    if (this.contractForm.invalid) return;
+    const tenantIds = this.tenantIdsArray.getRawValue().filter(Boolean);
+    if (this.contractForm.invalid || tenantIds.length === 0 || this.hasDuplicateTenants()) {
+      return;
+    }
     const raw = this.contractForm.getRawValue();
     this.contractsStore.createContract(
       {
         propertyId: raw.propertyId,
-        tenantId: raw.tenantId,
+        tenantId: tenantIds[0],
+        tenantIds,
         startDate: raw.startDate,
         endDate: raw.endDate,
         dueDay: Number(raw.dueDay),
@@ -240,8 +341,65 @@ export class ContractsPageComponent implements OnInit {
   openContractDetailDrawer(id: string): void {
     this.showReadjustBox.set(false);
     this.showTerminateBox.set(false);
+    this.showEditTenantsBox.set(false);
     this.detailDrawerOpen.set(true);
     this.contractsStore.loadContractDetail(id);
+  }
+
+  openEditTenantsBox(contract: LeaseContractResponse): void {
+    this.showReadjustBox.set(false);
+    this.showTerminateBox.set(false);
+    const next = !this.showEditTenantsBox();
+    this.showEditTenantsBox.set(next);
+    if (next) {
+      const ids = contract.tenants?.length
+        ? contract.tenants.map(t => t.tenantId)
+        : [contract.tenantId];
+      this.editTenantIds.set(ids);
+      if (this.tenantsStore.tenants().length === 0) {
+        this.tenantsStore.loadTenants({ onlyActive: true });
+      }
+    }
+  }
+
+  updateEditTenantAt(index: number, value: string): void {
+    this.editTenantIds.update(ids => ids.map((id, i) => (i === index ? value : id)));
+  }
+
+  addEditTenantSlot(): void {
+    this.editTenantIds.update(ids => (ids.length >= 20 ? ids : [...ids, '']));
+  }
+
+  removeEditTenantSlot(index: number): void {
+    this.editTenantIds.update(ids => (ids.length <= 1 ? ids : ids.filter((_, i) => i !== index)));
+  }
+
+  promoteEditTenantToPrimary(index: number): void {
+    if (index <= 0) return;
+    this.editTenantIds.update(ids => {
+      if (index >= ids.length) return ids;
+      const target = ids[index];
+      return [target, ...ids.filter((_, i) => i !== index)];
+    });
+  }
+
+  isEditTenantSelectedElsewhere(tenantId: string, currentIndex: number): boolean {
+    if (!tenantId) return false;
+    return this.editTenantIds().some((id, idx) => idx !== currentIndex && id === tenantId);
+  }
+
+  canSaveEditTenants(): boolean {
+    const ids = this.editTenantIds();
+    return ids.length > 0 && ids.every(id => !!id) && new Set(ids).size === ids.length;
+  }
+
+  confirmUpdateTenants(contractId: string): void {
+    if (!this.canSaveEditTenants()) return;
+    this.contractsStore.updateContractTenants(
+      contractId,
+      { tenantIds: this.editTenantIds() },
+      () => this.showEditTenantsBox.set(false)
+    );
   }
 
   confirmReadjust(id: string): void {

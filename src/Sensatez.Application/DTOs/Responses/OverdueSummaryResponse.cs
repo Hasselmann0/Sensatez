@@ -17,7 +17,8 @@ public record OverdueChargeItemResponse(
     decimal PenaltyAmount,
     decimal InterestAmount,
     decimal UpdatedTotalAmount,
-    string? Notes);
+    string? Notes,
+    IReadOnlyList<ContractTenantItemResponse> Tenants);
 
 public record OverdueSummaryResponse(
     decimal TotalOriginalOverdueAmount,

@@ -67,15 +67,40 @@
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200 dark:border-zinc-800">
-              <!-- Inquilino -->
-              <div class="space-y-1.5">
-                <div class="text-[11px] text-slate-400">Inquilino(a)</div>
-                <div class="text-xs font-semibold">{{ detail.tenantName }}</div>
-                <app-whatsapp-button
-                  [phone]="detail.tenantPhone"
-                  label="Chamar no WhatsApp"
-                  [message]="buildWhatsAppMessage(detail)"
-                />
+              <!-- Inquilino(s) -->
+              <div class="space-y-2">
+                @if (detail.tenants && detail.tenants.length > 0) {
+                  <div class="text-[11px] text-slate-400">
+                    {{ detail.tenants.length > 1 ? 'Locatários (' + detail.tenants.length + ')' : 'Inquilino(a)' }}
+                  </div>
+                  <div class="space-y-1.5">
+                    @for (t of detail.tenants; track t.tenantId) {
+                      <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                          <span class="text-xs font-semibold truncate">{{ t.fullName }}</span>
+                          @if (detail.tenants.length > 1 && t.isPrimary) {
+                            <span class="bg-[#D4A872] text-zinc-950 font-bold text-[10px] px-1.5 py-0.5 rounded shrink-0">
+                              Titular
+                            </span>
+                          }
+                        </div>
+                        <app-whatsapp-button
+                          [phone]="t.phone"
+                          label="WhatsApp"
+                          [message]="buildWhatsAppMessage(detail)"
+                        />
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <div class="text-[11px] text-slate-400">Inquilino(a)</div>
+                  <div class="text-xs font-semibold">{{ detail.tenantName }}</div>
+                  <app-whatsapp-button
+                    [phone]="detail.tenantPhone"
+                    label="Chamar no WhatsApp"
+                    [message]="buildWhatsAppMessage(detail)"
+                  />
+                }
               </div>
 
               <!-- Proprietário -->

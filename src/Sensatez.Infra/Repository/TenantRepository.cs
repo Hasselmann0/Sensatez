@@ -42,6 +42,22 @@ public class TenantRepository(SensatezDbContext context) : ITenantRepository
             .AsNoTracking()
             .FirstOrDefaultAsync(t => t.Id == id);
 
+    public async Task<IReadOnlyList<Tenant>> GetByIdsAsync(IEnumerable<Guid> ids)
+    {
+        var distinctIds = ids
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToList();
+
+        if (distinctIds.Count == 0)
+            return [];
+
+        return await context.Tenants
+            .AsNoTracking()
+            .Where(t => distinctIds.Contains(t.Id))
+            .ToListAsync();
+    }
+
     public async Task<Tenant?> GetByIdForUpdateAsync(Guid id) =>
         await context.Tenants
             .FirstOrDefaultAsync(t => t.Id == id);
@@ -54,7 +70,10 @@ public class TenantRepository(SensatezDbContext context) : ITenantRepository
     public async Task<bool> HasActiveContractAsync(Guid tenantId) =>
         await context.LeaseContracts
             .AsNoTracking()
-            .AnyAsync(c => c.TenantId == tenantId && c.Status == ContractStatus.Active);
+            .AnyAsync(c =>
+                c.IsActive &&
+                c.Status == ContractStatus.Active &&
+                (c.TenantId == tenantId || c.ContractTenants.Any(ct => ct.TenantId == tenantId)));
 
     public async Task SaveChangesAsync() =>
         await context.SaveChangesAsync();

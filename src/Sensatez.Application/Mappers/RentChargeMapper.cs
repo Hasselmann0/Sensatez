@@ -50,7 +50,7 @@ public static class RentChargeMapper
             charge.LeaseContractId,
             property?.Id ?? Guid.Empty,
             address,
-            contract?.Tenant?.FullName ?? string.Empty,
+            LeaseContractMapper.FormatTenantsDisplayName(contract),
             property?.Owner?.FullName ?? string.Empty,
             charge.DueDate,
             charge.OriginalAmount,
@@ -69,7 +69,9 @@ public static class RentChargeMapper
         var contract = charge.LeaseContract;
         var property = contract?.Property;
         var owner = property?.Owner;
-        var tenant = contract?.Tenant;
+        var tenants = LeaseContractMapper.GetOrderedTenants(contract);
+        var tenantDisplayName = LeaseContractMapper.FormatTenantsDisplayName(contract);
+        var tenantPhone = LeaseContractMapper.GetPrimaryTenantPhone(contract);
 
         var address = property != null
             ? $"{property.Street}, {property.Number} - {property.Neighborhood}, {property.City}/{property.State}"
@@ -103,9 +105,9 @@ public static class RentChargeMapper
             owner?.Id ?? Guid.Empty,
             owner?.FullName ?? string.Empty,
             owner?.PixKey,
-            tenant?.Id ?? Guid.Empty,
-            tenant?.FullName ?? string.Empty,
-            tenant?.Phone ?? string.Empty,
+            contract?.TenantId ?? Guid.Empty,
+            tenantDisplayName,
+            tenantPhone,
             charge.ReferenceYear,
             charge.ReferenceMonth,
             charge.DueDate,
@@ -127,7 +129,8 @@ public static class RentChargeMapper
             charge.IsTransferredToOwner,
             charge.TransferredToOwnerAt,
             charge.Notes,
-            charge.CreatedAt);
+            charge.CreatedAt,
+            tenants);
     }
 }
 

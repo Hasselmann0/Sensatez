@@ -36,6 +36,11 @@ public static class InspectionMapper
     {
         var property = inspection.Property;
         var lease = inspection.LeaseContract;
+        var leaseTenants = LeaseContractMapper.GetOrderedTenants(lease);
+        var tenantName = LeaseContractMapper.FormatTenantsDisplayName(lease);
+        var tenantDocument = leaseTenants.Count > 0
+            ? string.Join(", ", leaseTenants.Select(t => t.Document))
+            : lease?.Tenant?.Document;
 
         var propertySnapshot = new InspectionPropertySnapshotResponse(
             inspection.PropertyId,
@@ -51,8 +56,8 @@ public static class InspectionMapper
             property?.Owner?.FullName ?? string.Empty,
             property?.Owner?.Document ?? string.Empty,
             inspection.LeaseContractId,
-            lease?.Tenant?.FullName,
-            lease?.Tenant?.Document,
+            string.IsNullOrWhiteSpace(tenantName) ? null : tenantName,
+            string.IsNullOrWhiteSpace(tenantDocument) ? null : tenantDocument,
             lease?.StartDate,
             lease?.EndDate);
 

@@ -2,6 +2,14 @@ using Sensatez.Domain.Enums;
 
 namespace Sensatez.Application.DTOs.Responses;
 
+public record ContractTenantItemResponse(
+    Guid TenantId,
+    string FullName,
+    string Document,
+    string? Phone,
+    bool IsPrimary,
+    int SortOrder);
+
 public record ContractChargeSummaryResponse(
     Guid Id,
     int ReferenceYear,
@@ -37,5 +45,6 @@ public record LeaseContractResponse(
     string? Notes,
     int TotalChargesCount,
     IReadOnlyList<ContractChargeSummaryResponse> Charges,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    IReadOnlyList<ContractTenantItemResponse> Tenants);
 

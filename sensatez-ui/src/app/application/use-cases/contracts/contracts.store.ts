@@ -4,7 +4,8 @@ import {
   CreateLeaseContractRequest,
   LeaseContractResponse,
   ReadjustContractRequest,
-  TerminateContractRequest
+  TerminateContractRequest,
+  UpdateContractTenantsRequest
 } from '../../../domain/models/lease-contract.model';
 import { ContractPort, NotificationPort } from '../../../domain/ports/ports.tokens';
 
@@ -97,6 +98,27 @@ export class ContractsStore {
         this.notification.success(
           'Contrato rescindido! O imóvel voltou para Disponível e as parcelas futuras foram canceladas.',
           'Contrato encerrado'
+        );
+        this.selectedContract.set(updated);
+        this.detailLoading.set(false);
+        this.loadContracts();
+        onSuccess?.(updated);
+      },
+      error: () => this.detailLoading.set(false)
+    });
+  }
+
+  updateContractTenants(
+    id: string,
+    payload: UpdateContractTenantsRequest,
+    onSuccess?: (updated: LeaseContractResponse) => void
+  ): void {
+    this.detailLoading.set(true);
+    this.contractPort.updateTenants(id, payload).subscribe({
+      next: updated => {
+        this.notification.success(
+          'Locatários do contrato atualizados com sucesso!',
+          'Locatários atualizados'
         );
         this.selectedContract.set(updated);
         this.detailLoading.set(false);

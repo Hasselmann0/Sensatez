@@ -22,17 +22,23 @@ public class LeaseContractRepository(SensatezDbContext context) : ILeaseContract
     public async Task<LeaseContract?> GetByIdWithDetailsAsync(Guid id) =>
         await context.LeaseContracts
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(c => c.Property)
                 .ThenInclude(p => p.Owner)
             .Include(c => c.Tenant)
+            .Include(c => c.ContractTenants)
+                .ThenInclude(ct => ct.Tenant)
             .Include(c => c.Charges.OrderBy(ch => ch.DueDate))
             .FirstOrDefaultAsync(c => c.Id == id);
 
     public async Task<LeaseContract?> GetByIdForUpdateAsync(Guid id) =>
         await context.LeaseContracts
+            .AsSplitQuery()
             .Include(c => c.Property)
                 .ThenInclude(p => p.Owner)
             .Include(c => c.Tenant)
+            .Include(c => c.ContractTenants)
+                .ThenInclude(ct => ct.Tenant)
             .Include(c => c.Charges)
             .FirstOrDefaultAsync(c => c.Id == id);
 
@@ -44,9 +50,12 @@ public class LeaseContractRepository(SensatezDbContext context) : ILeaseContract
     {
         var query = context.LeaseContracts
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(c => c.Property)
                 .ThenInclude(p => p.Owner)
             .Include(c => c.Tenant)
+            .Include(c => c.ContractTenants)
+                .ThenInclude(ct => ct.Tenant)
             .Include(c => c.Charges)
             .Where(c => c.IsActive);
 
@@ -57,7 +66,9 @@ public class LeaseContractRepository(SensatezDbContext context) : ILeaseContract
             query = query.Where(c => c.PropertyId == propertyId.Value);
 
         if (tenantId.HasValue)
-            query = query.Where(c => c.TenantId == tenantId.Value);
+            query = query.Where(c =>
+                c.TenantId == tenantId.Value ||
+                c.ContractTenants.Any(ct => ct.TenantId == tenantId.Value));
 
         if (expiringWithinDays.HasValue)
         {
@@ -72,6 +83,42 @@ public class LeaseContractRepository(SensatezDbContext context) : ILeaseContract
         return await query
             .OrderByDescending(c => c.CreatedAt)
             .ToListAsync();
+    }
+
+    public async Task ReplaceContractTenantsAsync(Guid contractId, IEnumerable<LeaseContractTenant> items)
+    {
+        var existing = await context.LeaseContractTenants
+            .Where(ct => ct.LeaseContractId == contractId)
+            .ToListAsync();
+
+        var newItems = items.ToList();
+        var newByTenantId = newItems.ToDictionary(item => item.TenantId);
+        var existingByTenantId = existing.ToDictionary(item => item.TenantId);
+
+        var toRemove = existing
+            .Where(ct => !newByTenantId.ContainsKey(ct.TenantId))
+            .ToList();
+
+        if (toRemove.Count > 0)
+            context.LeaseContractTenants.RemoveRange(toRemove);
+
+        var toAdd = new List<LeaseContractTenant>();
+
+        foreach (var newItem in newItems)
+        {
+            if (existingByTenantId.TryGetValue(newItem.TenantId, out var current))
+            {
+                current.IsPrimary = newItem.IsPrimary;
+                current.SortOrder = newItem.SortOrder;
+            }
+            else
+            {
+                toAdd.Add(newItem);
+            }
+        }
+
+        if (toAdd.Count > 0)
+            await context.LeaseContractTenants.AddRangeAsync(toAdd);
     }
 
     public async Task SaveChangesAsync() =>

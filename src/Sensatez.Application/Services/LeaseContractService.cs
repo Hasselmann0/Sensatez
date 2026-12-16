@@ -14,7 +14,8 @@ public class LeaseContractService(
     IPropertyRepository propertyRepository,
     ITenantRepository tenantRepository,
     IValidator<CreateLeaseContractRequest> createValidator,
-    IValidator<ReadjustContractRequest> readjustValidator) : ILeaseContractService
+    IValidator<ReadjustContractRequest> readjustValidator,
+    IValidator<UpdateContractTenantsRequest> updateTenantsValidator) : ILeaseContractService
 {
     public async Task<LeaseContractResponse> CreateAsync(CreateLeaseContractRequest request)
     {
@@ -32,13 +33,16 @@ public class LeaseContractService(
         if (await contractRepository.HasActiveContractForPropertyAsync(request.PropertyId))
             throw new BusinessRuleException("Este imóvel já possui um contrato de locação ativo.");
 
-        var tenant = await tenantRepository.GetByIdAsync(request.TenantId)
-            ?? throw new NotFoundException("Inquilino não encontrado.");
+        var tenantIds = request.ResolveTenantIds();
+        var tenants = await tenantRepository.GetByIdsAsync(tenantIds);
+        if (tenants.Count != tenantIds.Count)
+            throw new NotFoundException("Um ou mais inquilinos informados não foram encontrados.");
 
-        if (!tenant.IsActive)
-            throw new BusinessRuleException("O inquilino informado está inativo.");
+        var inactiveTenant = tenants.FirstOrDefault(t => !t.IsActive);
+        if (inactiveTenant != null)
+            throw new BusinessRuleException($"O inquilino '{inactiveTenant.FullName}' está inativo e não pode ser vinculado ao contrato.");
 
-        var contract = request.ToEntity();
+        var contract = request.ToEntity(tenantIds);
 
         // Gerar parcelas mensais (RentCharge) do StartDate ao EndDate
         var currentMonth = new DateOnly(request.StartDate.Year, request.StartDate.Month, 1);
@@ -176,6 +180,44 @@ public class LeaseContractService(
         await contractRepository.SaveChangesAsync();
 
         return contract.ToResponse();
+    }
+
+    public async Task<LeaseContractResponse> UpdateTenantsAsync(Guid id, UpdateContractTenantsRequest request)
+    {
+        await updateTenantsValidator.ValidateAndThrowAsync(request);
+
+        var contract = await contractRepository.GetByIdForUpdateAsync(id)
+            ?? throw new NotFoundException("Contrato de locação não encontrado.");
+
+        if (contract.Status != ContractStatus.Active)
+            throw new BusinessRuleException("Apenas contratos ativos podem ter seus inquilinos alterados.");
+
+        var tenantIds = request.TenantIds;
+        var tenants = await tenantRepository.GetByIdsAsync(tenantIds);
+        if (tenants.Count != tenantIds.Count)
+            throw new NotFoundException("Um ou mais inquilinos informados não foram encontrados.");
+
+        var inactiveTenant = tenants.FirstOrDefault(t => !t.IsActive);
+        if (inactiveTenant != null)
+            throw new BusinessRuleException($"O inquilino '{inactiveTenant.FullName}' está inativo e não pode ser vinculado ao contrato.");
+
+        contract.TenantId = tenantIds[0];
+
+        var newItems = tenantIds
+            .Select((tenantId, index) => new LeaseContractTenant
+            {
+                LeaseContractId = contract.Id,
+                TenantId = tenantId,
+                IsPrimary = index == 0,
+                SortOrder = index
+            })
+            .ToList();
+
+        await contractRepository.ReplaceContractTenantsAsync(contract.Id, newItems);
+        await contractRepository.SaveChangesAsync();
+
+        var updated = await contractRepository.GetByIdWithDetailsAsync(contract.Id);
+        return (updated ?? contract).ToResponse();
     }
 }
 

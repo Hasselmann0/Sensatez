@@ -80,9 +80,19 @@
         </div>
 
         <div>
-          <h3 class="text-sm font-bold text-slate-900 dark:text-zinc-100">
-            {{ c.tenantName }}
-          </h3>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-zinc-100">
+              {{ getPrimaryTenantName(c) }}
+            </h3>
+            @if (getCoTenantsCount(c) > 0) {
+              <span
+                [title]="getCoTenantsNames(c)"
+                class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-[#D4A872]/15 text-[#5C3A21] dark:text-[#D4A872] border border-[#D4A872]/30"
+              >
+                +{{ getCoTenantsCount(c) }}
+              </span>
+            }
+          </div>
           <p class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
             🏠 {{ c.propertyAddress }}
           </p>
@@ -129,60 +139,84 @@
       <table class="w-full text-left border-collapse">
         <thead>
           <tr
-            class="border-b border-slate-200 dark:border-[#262630] text-[11px] font-medium text-slate-400 dark:text-zinc-500"
+            class="border-b border-slate-200 dark:border-[#262630] text-[11px] font-medium text-slate-400 dark:text-zinc-500 whitespace-nowrap"
           >
-            <th class="py-3.5 px-5">Imóvel & Inquilino ⌄</th>
-            <th class="py-3.5 px-4">Proprietário ⌄</th>
-            <th class="py-3.5 px-4">Vigência ⌄</th>
-            <th class="py-3.5 px-4">Dia Venc. ⌄</th>
-            <th class="py-3.5 px-4">Índice ⌄</th>
-            <th class="py-3.5 px-4">Aluguel Mensal ⌄</th>
-            <th class="py-3.5 px-4">Status ⌄</th>
-            <th class="py-3.5 px-5 text-right">Ações</th>
+            <th class="py-3.5 px-3.5 xl:px-5">Imóvel & Inquilino ⌄</th>
+            <th class="py-3.5 px-3 xl:px-4">Proprietário ⌄</th>
+            <th class="py-3.5 px-3 xl:px-4">Vigência ⌄</th>
+            <th class="py-3.5 px-3 xl:px-4">Dia Venc. ⌄</th>
+            <th class="hidden 2xl:table-cell py-3.5 px-4">Índice ⌄</th>
+            <th class="py-3.5 px-3 xl:px-4">Aluguel ⌄</th>
+            <th class="py-3.5 px-3 xl:px-4">Status ⌄</th>
+            <th class="py-3.5 px-3.5 xl:px-5 text-right">Ações</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-200 dark:divide-[#22222A] text-xs">
           @for (c of filteredContracts(); track c.id) {
             <tr class="hover:bg-slate-50/80 dark:hover:bg-[#1B1B22] transition-colors">
-              <td class="py-4 px-5">
-                <div class="flex items-center gap-3.5">
+              <td class="py-3.5 px-3.5 xl:px-5 max-w-[230px] xl:max-w-[300px]">
+                <div class="flex items-center gap-3">
                   <div
                     class="w-9 h-9 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-[#1E1E26] flex items-center justify-center text-base shrink-0"
                   >
                     📝
                   </div>
-                  <div>
-                    <div class="font-bold text-slate-900 dark:text-zinc-100">
-                      {{ c.tenantName }}
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                      <span
+                        class="font-bold text-slate-900 dark:text-zinc-100 truncate"
+                        [title]="getCoTenantsNames(c)"
+                      >
+                        {{ getPrimaryTenantName(c) }}
+                      </span>
+                      @if (getCoTenantsCount(c) > 0) {
+                        <span
+                          [title]="getCoTenantsNames(c)"
+                          class="px-1.5 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap shrink-0 bg-[#D4A872]/15 text-[#5C3A21] dark:text-[#D4A872] border border-[#D4A872]/30"
+                        >
+                          +{{ getCoTenantsCount(c) }}
+                        </span>
+                      }
                     </div>
-                    <div class="text-[11px] text-slate-400 dark:text-zinc-500">
+                    <div
+                      class="text-[11px] text-slate-400 dark:text-zinc-500 truncate"
+                      [title]="c.propertyAddress"
+                    >
                       {{ c.propertyAddress }}
                     </div>
                   </div>
                 </div>
               </td>
-              <td class="py-4 px-4 font-medium">{{ c.ownerName }}</td>
-              <td class="py-4 px-4">
+              <td class="py-3.5 px-3 xl:px-4 font-medium max-w-[150px] xl:max-w-[190px]">
+                <span class="truncate block" [title]="c.ownerName">{{ c.ownerName }}</span>
+              </td>
+              <td class="py-3.5 px-3 xl:px-4 whitespace-nowrap tabular-nums">
                 <div>{{ c.startDate | date: 'dd/MM/yyyy' }} até</div>
                 <div class="font-semibold">{{ c.endDate | date: 'dd/MM/yyyy' }}</div>
               </td>
-              <td class="py-4 px-4 font-semibold">Todo dia {{ c.dueDay }}</td>
-              <td class="py-4 px-4">
+              <td class="py-3.5 px-3 xl:px-4 whitespace-nowrap">
+                <div class="font-semibold">Dia {{ c.dueDay }}</div>
+                <div class="2xl:hidden mt-1">
+                  <app-status-badge type="readjustmentIndex" [value]="c.readjustmentIndex" />
+                </div>
+              </td>
+              <td class="hidden 2xl:table-cell py-3.5 px-4 whitespace-nowrap">
                 <app-status-badge type="readjustmentIndex" [value]="c.readjustmentIndex" />
               </td>
-              <td class="py-4 px-4 font-bold text-slate-900 dark:text-zinc-100">
+              <td class="py-3.5 px-3 xl:px-4 font-bold text-slate-900 dark:text-zinc-100 whitespace-nowrap tabular-nums">
                 {{ c.rentAmount | currency: 'BRL' }}
               </td>
-              <td class="py-4 px-4">
+              <td class="py-3.5 px-3 xl:px-4 whitespace-nowrap">
                 <app-status-badge type="contractStatus" [value]="c.status" />
               </td>
-              <td class="py-4 px-5 text-right whitespace-nowrap space-x-1.5">
+              <td class="py-3.5 px-3.5 xl:px-5 text-right whitespace-nowrap">
                 <button
                   type="button"
                   (click)="openContractDetailDrawer(c.id)"
-                  class="px-3 py-1 rounded-lg text-xs font-semibold bg-slate-900 text-white dark:bg-zinc-800 dark:text-zinc-100 hover:border-[#D4A872]"
+                  class="px-2.5 xl:px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap bg-slate-900 text-white dark:bg-zinc-800 dark:text-zinc-100 hover:border-[#D4A872]"
                 >
-                  Parcelas & Detalhes
+                  <span class="xl:hidden">Detalhes</span>
+                  <span class="hidden xl:inline">Parcelas & Detalhes</span>
                 </button>
               </td>
             </tr>
@@ -219,35 +253,100 @@
         (ngSubmit)="submitNewContract()"
         class="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1"
       >
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
-          <div>
-            <label class="block text-xs font-medium mb-1">Imóvel Disponível *</label>
-            <select
-              formControlName="propertyId"
-              (change)="onPropertySelected()"
-              class="w-full px-3 py-2.5 rounded-xl text-xs bg-slate-50 dark:bg-[#1C1C24] border border-slate-200 dark:border-zinc-700"
-            >
-              <option value="">Selecione um imóvel disponível...</option>
-              @for (p of availableProperties(); track p.id) {
-                <option [value]="p.id">
-                  {{ p.code }} — {{ p.fullAddress }} ({{ p.suggestedRentAmount | currency: 'BRL' }})
-                </option>
-              }
-            </select>
+        <div>
+          <label class="block text-xs font-medium mb-1">Imóvel Disponível *</label>
+          <select
+            formControlName="propertyId"
+            (change)="onPropertySelected()"
+            class="w-full px-3 py-2.5 rounded-xl text-xs bg-slate-50 dark:bg-[#1C1C24] border border-slate-200 dark:border-zinc-700"
+          >
+            <option value="">Selecione um imóvel disponível...</option>
+            @for (p of availableProperties(); track p.id) {
+              <option [value]="p.id">
+                {{ p.code }} — {{ p.fullAddress }} ({{ p.suggestedRentAmount | currency: 'BRL' }})
+              </option>
+            }
+          </select>
+        </div>
+
+        <!-- Locatários do Contrato (Proposta B — Lista Dinâmica) -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <label class="text-xs font-medium">Locatários do Contrato *</label>
+            <span class="text-[11px] text-slate-500 dark:text-zinc-400">
+              {{ tenantIdsArray.length }} {{ tenantIdsArray.length === 1 ? 'locatário' : 'locatários' }}
+            </span>
           </div>
 
-          <div>
-            <label class="block text-xs font-medium mb-1">Inquilino(a) *</label>
-            <select
-              formControlName="tenantId"
-              class="w-full px-3 py-2.5 rounded-xl text-xs bg-slate-50 dark:bg-[#1C1C24] border border-slate-200 dark:border-zinc-700"
-            >
-              <option value="">Selecione o inquilino...</option>
-              @for (t of tenantsStore.tenants(); track t.id) {
-                <option [value]="t.id">{{ t.fullName }} ({{ t.document | cpfCnpj }})</option>
-              }
-            </select>
+          <div class="space-y-2.5">
+            @for (ctrl of tenantIdsArray.controls; track $index; let i = $index) {
+              <div
+                class="p-3 rounded-xl border space-y-2 transition-colors"
+                [ngClass]="
+                  i === 0
+                    ? 'border-[#D4A872]/60 bg-[#D4A872]/5'
+                    : 'border-slate-200 dark:border-zinc-700/80 bg-slate-50/50 dark:bg-[#191922]'
+                "
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-semibold text-slate-800 dark:text-zinc-200">
+                      Locatário {{ i + 1 }}
+                    </span>
+                    @if (i === 0) {
+                      <span class="bg-[#D4A872] text-zinc-950 font-bold text-[10px] px-1.5 py-0.5 rounded">
+                        Titular
+                      </span>
+                    }
+                  </div>
+
+                  @if (i > 0) {
+                    <div class="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        (click)="promoteTenantSlotToPrimary(i)"
+                        class="px-2 py-1 rounded-lg text-[11px] font-medium text-[#5C3A21] dark:text-[#D4A872] hover:bg-[#D4A872]/10 transition-colors"
+                      >
+                        Tornar titular
+                      </button>
+                      @if (tenantIdsArray.length > 1) {
+                        <button
+                          type="button"
+                          (click)="removeTenantSlot(i)"
+                          class="px-2 py-1 rounded-lg text-[11px] font-medium text-rose-500 hover:bg-rose-500/10 transition-colors"
+                          title="Remover locatário"
+                        >
+                          Remover
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
+
+                <select
+                  [formControl]="ctrl"
+                  class="w-full px-3 py-2.5 rounded-xl text-xs bg-white dark:bg-[#1C1C24] border border-slate-200 dark:border-zinc-700"
+                >
+                  <option value="">Selecione o inquilino...</option>
+                  @for (t of tenantsStore.tenants(); track t.id) {
+                    <option [value]="t.id" [disabled]="isTenantSelectedElsewhere(t.id, i)">
+                      {{ t.fullName }} ({{ t.document | cpfCnpj }})
+                    </option>
+                  }
+                </select>
+              </div>
+            }
           </div>
+
+          @if (tenantIdsArray.length < 20) {
+            <button
+              type="button"
+              (click)="addTenantSlot()"
+              class="w-full py-2.5 rounded-xl text-xs font-semibold border border-dashed border-[#D4A872]/60 text-[#5C3A21] dark:text-[#D4A872] hover:bg-[#D4A872]/10 transition-colors"
+            >
+              + Adicionar outro inquilino
+            </button>
+          }
         </div>
 
         <!-- Datas e Atalhos +12m / +24m / +30m -->
@@ -390,7 +489,7 @@
           </button>
           <button
             type="submit"
-            [disabled]="contractForm.invalid || contractsStore.loading()"
+            [disabled]="contractForm.invalid || hasDuplicateTenants() || contractsStore.loading()"
             class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-bold bg-[#5C3A21] dark:bg-[#D4A872] text-white dark:text-zinc-950 disabled:opacity-50"
           >
             Ativar Contrato & Gerar Parcelas
@@ -438,7 +537,12 @@
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs pt-2">
               <div>
                 <span class="text-slate-400 block">Inquilino(a)</span>
-                <strong>{{ sc.tenantName }}</strong>
+                <strong>{{ getPrimaryTenantName(sc) }}</strong>
+                @if (getCoTenantsCount(sc) > 0) {
+                  <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#D4A872]/15 text-[#5C3A21] dark:text-[#D4A872]">
+                    +{{ getCoTenantsCount(sc) }}
+                  </span>
+                }
               </div>
               <div>
                 <span class="text-slate-400 block">Proprietário(a)</span>
@@ -455,18 +559,181 @@
               <div class="grid grid-cols-1 sm:flex items-center gap-2 pt-3 border-t border-slate-200 dark:border-zinc-800">
                 <button
                   type="button"
-                  (click)="showReadjustBox.set(!showReadjustBox()); showTerminateBox.set(false)"
+                  (click)="showReadjustBox.set(!showReadjustBox()); showTerminateBox.set(false); showEditTenantsBox.set(false)"
                   class="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white"
                 >
                   📈 Reajustar Aluguel
                 </button>
                 <button
                   type="button"
-                  (click)="showTerminateBox.set(!showTerminateBox()); showReadjustBox.set(false)"
+                  (click)="showTerminateBox.set(!showTerminateBox()); showReadjustBox.set(false); showEditTenantsBox.set(false)"
                   class="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-rose-600/90 hover:bg-rose-600 text-white"
                 >
                   🛑 Rescindir / Encerrar Contrato
                 </button>
+              </div>
+            }
+          </div>
+
+          <!-- Locatários do Contrato (Cards Numerados + Edição Dinâmica) -->
+          <div class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Locatários do Contrato ({{ sc.tenants?.length || 1 }})
+              </h3>
+              @if (sc.status === ContractStatus.Active) {
+                <button
+                  type="button"
+                  (click)="openEditTenantsBox(sc)"
+                  class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#191922] hover:border-[#D4A872] text-slate-700 dark:text-zinc-200 transition-colors"
+                >
+                  ✏️ Editar locatários
+                </button>
+              }
+            </div>
+
+            <div class="space-y-2">
+              @for (t of getContractTenants(sc); track t.tenantId; let i = $index) {
+                <div
+                  class="p-3 rounded-xl border border-slate-200 dark:border-[#262632] bg-slate-50/70 dark:bg-[#191922] flex items-center justify-between gap-3"
+                >
+                  <div class="flex items-center gap-3 min-w-0">
+                    <span
+                      class="w-7 h-7 rounded-lg flex items-center justify-center text-[11px] font-bold shrink-0"
+                      [ngClass]="
+                        t.isPrimary
+                          ? 'bg-[#D4A872] text-zinc-950'
+                          : 'bg-slate-200 dark:bg-[#1C1C24] text-slate-700 dark:text-zinc-300'
+                      "
+                    >
+                      {{ i + 1 }}º
+                    </span>
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="text-xs font-bold text-slate-900 dark:text-zinc-100 truncate">
+                          {{ t.fullName }}
+                        </span>
+                        @if (t.isPrimary) {
+                          <span class="bg-[#D4A872] text-zinc-950 font-bold text-[10px] px-1.5 py-0.5 rounded">
+                            Titular
+                          </span>
+                        }
+                      </div>
+                      <div class="text-[11px] text-slate-400 dark:text-zinc-500">
+                        {{ t.document | cpfCnpj }}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="shrink-0">
+                    @if (t.phone) {
+                      <app-whatsapp-button [phone]="t.phone" label="WhatsApp" />
+                    } @else {
+                      <span class="text-[11px] text-slate-400 dark:text-zinc-500">Sem celular</span>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+
+            @if (showEditTenantsBox()) {
+              <div class="p-4 rounded-2xl border border-[#D4A872]/40 bg-[#D4A872]/5 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-[#5C3A21] dark:text-[#D4A872]">
+                    Editar Locatários do Contrato
+                  </h4>
+                  <span class="text-[11px] text-slate-500 dark:text-zinc-400">
+                    {{ editTenantIds().length }} {{ editTenantIds().length === 1 ? 'locatário' : 'locatários' }}
+                  </span>
+                </div>
+
+                <div class="space-y-2.5">
+                  @for (tid of editTenantIds(); track $index; let i = $index) {
+                    <div
+                      class="p-3 rounded-xl border space-y-2 transition-colors"
+                      [ngClass]="
+                        i === 0
+                          ? 'border-[#D4A872]/60 bg-[#D4A872]/5'
+                          : 'border-slate-200 dark:border-zinc-700/80 bg-white dark:bg-[#191922]'
+                      "
+                    >
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                          <span class="text-xs font-semibold text-slate-800 dark:text-zinc-200">
+                            Locatário {{ i + 1 }}
+                          </span>
+                          @if (i === 0) {
+                            <span class="bg-[#D4A872] text-zinc-950 font-bold text-[10px] px-1.5 py-0.5 rounded">
+                              Titular
+                            </span>
+                          }
+                        </div>
+
+                        @if (i > 0) {
+                          <div class="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              (click)="promoteEditTenantToPrimary(i)"
+                              class="px-2 py-1 rounded-lg text-[11px] font-medium text-[#5C3A21] dark:text-[#D4A872] hover:bg-[#D4A872]/10 transition-colors"
+                            >
+                              Tornar titular
+                            </button>
+                            @if (editTenantIds().length > 1) {
+                              <button
+                                type="button"
+                                (click)="removeEditTenantSlot(i)"
+                                class="px-2 py-1 rounded-lg text-[11px] font-medium text-rose-500 hover:bg-rose-500/10 transition-colors"
+                              >
+                                Remover
+                              </button>
+                            }
+                          </div>
+                        }
+                      </div>
+
+                      <select
+                        [ngModel]="tid"
+                        (ngModelChange)="updateEditTenantAt(i, $event)"
+                        class="w-full px-3 py-2.5 rounded-xl text-xs bg-white dark:bg-[#1C1C24] border border-slate-200 dark:border-zinc-700"
+                      >
+                        <option value="">Selecione o inquilino...</option>
+                        @for (t of tenantsStore.tenants(); track t.id) {
+                          <option [value]="t.id" [disabled]="isEditTenantSelectedElsewhere(t.id, i)">
+                            {{ t.fullName }} ({{ t.document | cpfCnpj }})
+                          </option>
+                        }
+                      </select>
+                    </div>
+                  }
+                </div>
+
+                @if (editTenantIds().length < 20) {
+                  <button
+                    type="button"
+                    (click)="addEditTenantSlot()"
+                    class="w-full py-2.5 rounded-xl text-xs font-semibold border border-dashed border-[#D4A872]/60 text-[#5C3A21] dark:text-[#D4A872] hover:bg-[#D4A872]/10 transition-colors"
+                  >
+                    + Adicionar outro inquilino
+                  </button>
+                }
+
+                <div class="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    (click)="showEditTenantsBox.set(false)"
+                    class="px-3.5 py-2 rounded-xl text-xs font-medium border border-slate-200 dark:border-zinc-700"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    (click)="confirmUpdateTenants(sc.id)"
+                    [disabled]="!canSaveEditTenants() || contractsStore.detailLoading()"
+                    class="px-4 py-2 rounded-xl text-xs font-bold bg-[#5C3A21] dark:bg-[#D4A872] text-white dark:text-zinc-950 disabled:opacity-50"
+                  >
+                    Salvar locatários
+                  </button>
+                </div>
               </div>
             }
           </div>

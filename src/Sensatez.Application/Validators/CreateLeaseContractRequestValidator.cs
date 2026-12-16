@@ -10,8 +10,17 @@ public class CreateLeaseContractRequestValidator : AbstractValidator<CreateLease
         RuleFor(x => x.PropertyId)
             .NotEmpty().WithMessage("O imóvel é obrigatório.");
 
-        RuleFor(x => x.TenantId)
-            .NotEmpty().WithMessage("O inquilino é obrigatório.");
+        RuleFor(x => x.ResolveTenantIds())
+            .Cascade(CascadeMode.Stop)
+            .Must(ids => ids.Count >= 1)
+                .WithMessage("Informe pelo menos um inquilino para o contrato.")
+            .Must(ids => ids.Count <= 20)
+                .WithMessage("Um contrato pode ter no máximo 20 inquilinos.")
+            .Must(ids => ids.All(id => id != Guid.Empty))
+                .WithMessage("Todos os inquilinos informados devem ser válidos.")
+            .Must(ids => ids.Distinct().Count() == ids.Count)
+                .WithMessage("Não é permitido informar o mesmo inquilino mais de uma vez no contrato.")
+            .OverridePropertyName("TenantIds");
 
         RuleFor(x => x.EndDate)
             .GreaterThan(x => x.StartDate).WithMessage("A data de término deve ser posterior à data de início do contrato.")
