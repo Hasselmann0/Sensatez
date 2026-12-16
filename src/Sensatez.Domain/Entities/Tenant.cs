@@ -6,11 +6,12 @@ public class Tenant
     public required string FullName { get; set; }
     public required string Document { get; set; } // CPF (11) ou CNPJ (14) apenas dígitos
     public string Email { get; set; } = string.Empty;
-    public required string Phone { get; set; }
+    public string Phone { get; set; } = string.Empty;
     public string? AdditionalInfo { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<LeaseContract> Contracts { get; set; } = [];
+    public ICollection<LeaseContractTenant> ContractTenants { get; set; } = [];
 }
 

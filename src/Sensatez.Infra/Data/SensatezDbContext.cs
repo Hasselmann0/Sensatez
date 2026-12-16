@@ -13,6 +13,7 @@ public class SensatezDbContext : DbContext
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<Property> Properties => Set<Property>();
     public DbSet<LeaseContract> LeaseContracts => Set<LeaseContract>();
+    public DbSet<LeaseContractTenant> LeaseContractTenants => Set<LeaseContractTenant>();
     public DbSet<RentCharge> RentCharges => Set<RentCharge>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Inspection> Inspections => Set<Inspection>();

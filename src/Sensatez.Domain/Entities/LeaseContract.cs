@@ -24,6 +24,7 @@ public class LeaseContract
 
     public Property Property { get; set; } = null!;
     public Tenant Tenant { get; set; } = null!;
+    public ICollection<LeaseContractTenant> ContractTenants { get; set; } = [];
     public ICollection<RentCharge> Charges { get; set; } = [];
 }
 

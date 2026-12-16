@@ -583,6 +583,14 @@ public static class DatabaseSeeder
             IsActive = true
         };
 
+        contract.ContractTenants.Add(new LeaseContractTenant
+        {
+            LeaseContractId = contract.Id,
+            TenantId = tenantId,
+            IsPrimary = true,
+            SortOrder = 0
+        });
+
         var cursor = new DateOnly(startDate.Year, startDate.Month, 1);
         var endMonth = new DateOnly(endDate.Year, endDate.Month, 1);
         var currentMonth = new DateOnly(today.Year, today.Month, 1);

@@ -331,6 +331,30 @@ namespace Sensatez.Infra.Migrations
                     b.ToTable("LeaseContracts", (string)null);
                 });
 
+            modelBuilder.Entity("Sensatez.Domain.Entities.LeaseContractTenant", b =>
+                {
+                    b.Property<Guid>("LeaseContractId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsPrimary")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("LeaseContractId", "TenantId");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("LeaseContractTenants", (string)null);
+                });
+
             modelBuilder.Entity("Sensatez.Domain.Entities.Owner", b =>
                 {
                     b.Property<Guid>("Id")
@@ -751,6 +775,25 @@ namespace Sensatez.Infra.Migrations
                     b.Navigation("Tenant");
                 });
 
+            modelBuilder.Entity("Sensatez.Domain.Entities.LeaseContractTenant", b =>
+                {
+                    b.HasOne("Sensatez.Domain.Entities.LeaseContract", "LeaseContract")
+                        .WithMany("ContractTenants")
+                        .HasForeignKey("LeaseContractId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Sensatez.Domain.Entities.Tenant", "Tenant")
+                        .WithMany("ContractTenants")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("LeaseContract");
+
+                    b.Navigation("Tenant");
+                });
+
             modelBuilder.Entity("Sensatez.Domain.Entities.Property", b =>
                 {
                     b.HasOne("Sensatez.Domain.Entities.Owner", "Owner")
@@ -792,6 +835,8 @@ namespace Sensatez.Infra.Migrations
             modelBuilder.Entity("Sensatez.Domain.Entities.LeaseContract", b =>
                 {
                     b.Navigation("Charges");
+
+                    b.Navigation("ContractTenants");
                 });
 
             modelBuilder.Entity("Sensatez.Domain.Entities.Owner", b =>
@@ -806,6 +851,8 @@ namespace Sensatez.Infra.Migrations
 
             modelBuilder.Entity("Sensatez.Domain.Entities.Tenant", b =>
                 {
+                    b.Navigation("ContractTenants");
+
                     b.Navigation("Contracts");
                 });
 #pragma warning restore 612, 618
