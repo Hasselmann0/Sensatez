@@ -65,8 +65,8 @@
     </div>
   </div>
 
-  <!-- 3. FAIXA DE 5 KPI CARDS NO TOPO (Grade 2x2 Compacta no Celular | 5 Colunas no Desktop) -->
-  <div class="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-4">
+  <!-- 3. FAIXA DE 5 KPI CARDS NO TOPO (2 cols mobile | 3 cols md-lg | 5 cols xl+) -->
+  <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-2.5 sm:gap-3.5 xl:gap-4">
     <app-kpi-metric-card
       title="Receita Recebida"
       [mainValue]="((hubStore.calendarData()?.totalPaid ?? 0) | currency: 'BRL') || 'R$ 0,00'"
@@ -102,7 +102,7 @@
       badgeVariant="danger"
     />
 
-    <div class="col-span-2 lg:col-span-1">
+    <div class="col-span-2 md:col-span-1">
       <app-kpi-metric-card
         title="Ocupação da Carteira"
         [mainValue]="
@@ -414,7 +414,7 @@
 
       <!-- VISÃO DESKTOP (>= md): GRADE MENSAL EXPANDIDA COMPLETA -->
       <div class="hidden md:block space-y-2">
-        <div class="grid grid-cols-7 gap-2 text-center text-xs font-semibold text-slate-400 pb-1">
+        <div class="grid grid-cols-7 gap-1.5 xl:gap-2 text-center text-xs font-semibold text-slate-400 pb-1">
           <div>Dom</div>
           <div>Seg</div>
           <div>Ter</div>
@@ -424,10 +424,10 @@
           <div>Sáb</div>
         </div>
 
-        <div class="grid grid-cols-7 gap-2">
+        <div class="grid grid-cols-7 gap-1.5 xl:gap-2">
           @for (cell of calendarGridCells(); track cell.dayKey) {
             <div
-              class="min-h-[110px] rounded-xl p-2 border transition-colors flex flex-col justify-between"
+              class="min-h-[92px] xl:min-h-[110px] rounded-xl p-1.5 xl:p-2 border transition-colors flex flex-col justify-between min-w-0"
               [ngClass]="
                 cell.dayNumber
                   ? 'border-slate-200 dark:border-[#24242E] bg-slate-50/50 dark:bg-[#191920]'
@@ -438,11 +438,12 @@
                 <div class="text-xs font-bold text-slate-400 dark:text-zinc-500">
                   {{ cell.dayNumber }}
                 </div>
-                <div class="space-y-1.5 mt-1">
+                <div class="space-y-1 xl:space-y-1.5 mt-1 min-w-0">
                   @for (ch of cell.charges; track ch.chargeId) {
                     <button
                       type="button"
                       (click)="hubStore.openChargeDrawer(ch.chargeId)"
+                      [title]="ch.tenantName + ' — ' + ch.propertyAddress"
                       class="w-full text-left p-1.5 rounded-lg text-[10px] font-medium border truncate transition-transform hover:scale-[1.02]"
                       [ngClass]="{
                         'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-300':
@@ -530,23 +531,48 @@
               </div>
             }
 
-            <div class="flex items-center justify-between gap-2 pt-1">
-              <app-whatsapp-button
-                [phone]="ov.tenantPhone"
-                label="Cobrar no WhatsApp"
-                [message]="
-                  'Olá ' +
-                  ov.tenantName +
-                  ', identificamos em aberto o aluguel ref. ' +
-                  ov.referenceMonth +
-                  '/' +
-                  ov.referenceYear +
-                  ' do imóvel ' +
-                  ov.propertyAddress +
-                  ' no valor atualizado de R$ ' +
-                  ov.updatedTotalAmount.toFixed(2)
-                "
-              />
+            <div class="flex items-center justify-between gap-2 pt-1 flex-wrap">
+              @if (ov.tenants && ov.tenants.length > 1) {
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  @for (t of ov.tenants; track t.tenantId) {
+                    @if (t.phone) {
+                      <app-whatsapp-button
+                        [phone]="t.phone"
+                        [label]="'Cobrar · ' + (t.fullName.trim().split(' ')[0] || t.fullName)"
+                        [message]="
+                          'Olá ' +
+                          t.fullName +
+                          ', identificamos em aberto o aluguel ref. ' +
+                          ov.referenceMonth +
+                          '/' +
+                          ov.referenceYear +
+                          ' do imóvel ' +
+                          ov.propertyAddress +
+                          ' no valor atualizado de R$ ' +
+                          ov.updatedTotalAmount.toFixed(2)
+                        "
+                      />
+                    }
+                  }
+                </div>
+              } @else {
+                <app-whatsapp-button
+                  [phone]="ov.tenantPhone"
+                  label="Cobrar no WhatsApp"
+                  [message]="
+                    'Olá ' +
+                    ov.tenantName +
+                    ', identificamos em aberto o aluguel ref. ' +
+                    ov.referenceMonth +
+                    '/' +
+                    ov.referenceYear +
+                    ' do imóvel ' +
+                    ov.propertyAddress +
+                    ' no valor atualizado de R$ ' +
+                    ov.updatedTotalAmount.toFixed(2)
+                  "
+                />
+              }
               <button
                 type="button"
                 (click)="hubStore.openChargeDrawer(ov.chargeId)"
@@ -567,16 +593,16 @@
       <div
         class="hidden md:block rounded-2xl border border-slate-200 dark:border-[#262630] bg-white dark:bg-[#151519] overflow-hidden shadow-sm"
       >
-        <div class="px-6 py-4 border-b border-slate-200 dark:border-[#262630] flex items-center justify-between">
-          <div>
-            <h2 class="text-base font-bold text-slate-900 dark:text-zinc-100">
+        <div class="px-4 xl:px-6 py-4 border-b border-slate-200 dark:border-[#262630] flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0">
+            <h2 class="text-sm xl:text-base font-bold text-slate-900 dark:text-zinc-100">
               🚨 Fila Prioritária de Cobrança Ativa
             </h2>
             <p class="text-xs text-slate-500 dark:text-zinc-400">
               Ordenada automaticamente do maior tempo em atraso para o mais recente, com cálculo pro rata die hoje
             </p>
           </div>
-          <span class="text-xs font-semibold text-rose-500">
+          <span class="text-xs font-semibold text-rose-500 whitespace-nowrap shrink-0">
             Total listado: {{ hubStore.overdueData()?.items?.length ?? 0 }} parcelas vencidas
           </span>
         </div>
@@ -585,30 +611,38 @@
           <table class="w-full text-left border-collapse">
             <thead>
               <tr
-                class="border-b border-slate-200 dark:border-[#262630] text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500"
+                class="border-b border-slate-200 dark:border-[#262630] text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 whitespace-nowrap"
               >
-                <th class="py-3.5 px-4">Inquilino & Imóvel</th>
-                <th class="py-3.5 px-4">Competência / Venc.</th>
-                <th class="py-3.5 px-4">Dias em Atraso</th>
-                <th class="py-3.5 px-4">Valor Original</th>
-                <th class="py-3.5 px-4">Multa + Juros</th>
-                <th class="py-3.5 px-4">Total Corrigido</th>
-                <th class="py-3.5 px-4">Última Anotação</th>
-                <th class="py-3.5 px-4 text-right">Ações Rápidas</th>
+                <th class="py-3 px-3 xl:px-4">Inquilino & Imóvel</th>
+                <th class="py-3 px-3 xl:px-4">Comp. / Venc.</th>
+                <th class="py-3 px-3 xl:px-4">Atraso</th>
+                <th class="hidden xl:table-cell py-3 px-3 xl:px-4">Valor Original</th>
+                <th class="hidden xl:table-cell py-3 px-3 xl:px-4">Multa + Juros</th>
+                <th class="py-3 px-3 xl:px-4">Total Corrigido</th>
+                <th class="hidden 2xl:table-cell py-3 px-4">Última Anotação</th>
+                <th class="py-3 px-3 xl:px-4 text-right">Ações Rápidas</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200 dark:divide-[#22222A] text-xs">
               @for (ov of hubStore.overdueData()?.items ?? []; track ov.chargeId) {
                 <tr class="hover:bg-slate-50/80 dark:hover:bg-[#1B1B22] transition-colors">
-                  <td class="py-3.5 px-4">
-                    <div class="font-bold text-slate-900 dark:text-zinc-100">
+                  <td class="py-3.5 px-3 xl:px-4 max-w-[200px] xl:max-w-[250px]">
+                    <div class="font-bold text-slate-900 dark:text-zinc-100 truncate" [title]="ov.tenantName">
                       {{ ov.tenantName }}
                     </div>
-                    <div class="text-[11px] text-slate-500 dark:text-zinc-400 truncate max-w-xs">
+                    <div class="text-[11px] text-slate-500 dark:text-zinc-400 truncate" [title]="ov.propertyAddress">
                       {{ ov.propertyAddress }}
                     </div>
+                    @if (ov.notes) {
+                      <div
+                        class="2xl:hidden text-[11px] text-slate-400 dark:text-zinc-500 italic truncate mt-0.5"
+                        [title]="ov.notes"
+                      >
+                        💬 {{ ov.notes }}
+                      </div>
+                    }
                   </td>
-                  <td class="py-3.5 px-4">
+                  <td class="py-3.5 px-3 xl:px-4 whitespace-nowrap tabular-nums">
                     <div class="font-semibold">
                       {{ ov.referenceMonth | number: '2.0-0' }}/{{ ov.referenceYear }}
                     </div>
@@ -616,51 +650,82 @@
                       {{ ov.dueDate | date: 'dd/MM/yyyy' }}
                     </div>
                   </td>
-                  <td class="py-3.5 px-4">
+                  <td class="py-3.5 px-3 xl:px-4 whitespace-nowrap">
                     <span
-                      class="px-2.5 py-1 rounded-md text-xs font-bold bg-rose-500/20 text-rose-500 border border-rose-500/30"
+                      class="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1 rounded-md text-xs font-bold bg-rose-500/20 text-rose-500 border border-rose-500/30 tabular-nums"
                     >
-                      🔴 {{ ov.daysOverdue }} dias
+                      <span>🔴</span>
+                      <span>{{ ov.daysOverdue }} {{ ov.daysOverdue === 1 ? 'dia' : 'dias' }}</span>
                     </span>
                   </td>
-                  <td class="py-3.5 px-4 font-medium">
+                  <td class="hidden xl:table-cell py-3.5 px-3 xl:px-4 font-medium whitespace-nowrap tabular-nums">
                     {{ ov.originalAmount | currency: 'BRL' }}
                   </td>
-                  <td class="py-3.5 px-4 text-rose-500 font-medium">
+                  <td class="hidden xl:table-cell py-3.5 px-3 xl:px-4 text-rose-500 font-medium whitespace-nowrap tabular-nums">
                     + {{ ov.penaltyAmount + ov.interestAmount | currency: 'BRL' }}
                   </td>
-                  <td class="py-3.5 px-4 font-bold text-sm text-rose-500">
-                    {{ ov.updatedTotalAmount | currency: 'BRL' }}
+                  <td class="py-3.5 px-3 xl:px-4 whitespace-nowrap tabular-nums">
+                    <div class="font-bold text-sm text-rose-500">
+                      {{ ov.updatedTotalAmount | currency: 'BRL' }}
+                    </div>
+                    <div class="xl:hidden text-[10px] text-slate-400 dark:text-zinc-500">
+                      Orig: {{ ov.originalAmount | currency: 'BRL' }} (+{{ ov.penaltyAmount + ov.interestAmount | currency: 'BRL' }})
+                    </div>
                   </td>
-                  <td class="py-3.5 px-4 max-w-[200px]">
-                    <span class="truncate block text-slate-500 dark:text-zinc-400 italic">
+                  <td class="hidden 2xl:table-cell py-3.5 px-4 max-w-[200px]">
+                    <span class="truncate block text-slate-500 dark:text-zinc-400 italic" [title]="ov.notes || 'Sem anotação'">
                       {{ ov.notes || 'Sem anotação' }}
                     </span>
                   </td>
-                  <td class="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
-                    <app-whatsapp-button
-                      [phone]="ov.tenantPhone"
-                      label="Cobrar"
-                      [message]="
-                        'Olá ' +
-                        ov.tenantName +
-                        ', identificamos em aberto o aluguel ref. ' +
-                        ov.referenceMonth +
-                        '/' +
-                        ov.referenceYear +
-                        ' do imóvel ' +
-                        ov.propertyAddress +
-                        ' no valor atualizado de R$ ' +
-                        ov.updatedTotalAmount.toFixed(2)
-                      "
-                    />
-                    <button
-                      type="button"
-                      (click)="hubStore.openChargeDrawer(ov.chargeId)"
-                      class="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white"
-                    >
-                      Acordo / Baixa
-                    </button>
+                  <td class="py-3.5 px-3 xl:px-4 text-right whitespace-nowrap">
+                    <div class="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                      @if (ov.tenants && ov.tenants.length > 1) {
+                        @for (t of ov.tenants; track t.tenantId) {
+                          @if (t.phone) {
+                            <app-whatsapp-button
+                              [phone]="t.phone"
+                              [label]="'Cobrar · ' + (t.fullName.trim().split(' ')[0] || t.fullName)"
+                              [message]="
+                                'Olá ' +
+                                t.fullName +
+                                ', identificamos em aberto o aluguel ref. ' +
+                                ov.referenceMonth +
+                                '/' +
+                                ov.referenceYear +
+                                ' do imóvel ' +
+                                ov.propertyAddress +
+                                ' no valor atualizado de R$ ' +
+                                ov.updatedTotalAmount.toFixed(2)
+                              "
+                            />
+                          }
+                        }
+                      } @else {
+                        <app-whatsapp-button
+                          [phone]="ov.tenantPhone"
+                          label="Cobrar"
+                          [message]="
+                            'Olá ' +
+                            ov.tenantName +
+                            ', identificamos em aberto o aluguel ref. ' +
+                            ov.referenceMonth +
+                            '/' +
+                            ov.referenceYear +
+                            ' do imóvel ' +
+                            ov.propertyAddress +
+                            ' no valor atualizado de R$ ' +
+                            ov.updatedTotalAmount.toFixed(2)
+                          "
+                        />
+                      }
+                      <button
+                        type="button"
+                        (click)="hubStore.openChargeDrawer(ov.chargeId)"
+                        class="px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+                      >
+                        Acordo / Baixa
+                      </button>
+                    </div>
                   </td>
                 </tr>
               } @empty {

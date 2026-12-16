@@ -1,14 +1,14 @@
 <div
-  class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 p-3 sm:py-3.5 sm:px-4 rounded-xl bg-white dark:bg-[#151519] border border-slate-200 dark:border-[#262630]"
+  class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3 xl:gap-4 p-3 sm:py-3.5 sm:px-4 rounded-xl bg-white dark:bg-[#151519] border border-slate-200 dark:border-[#262630]"
 >
   @for (item of items(); track item.label; let last = $last) {
     <div
-      class="flex flex-col sm:pr-3 min-w-0"
-      [ngClass]="{ 'lg:border-r lg:border-slate-200 dark:lg:border-[#262630]': !last }"
+      class="flex flex-col xl:pr-3 min-w-0"
+      [ngClass]="{ 'xl:border-r xl:border-slate-200 dark:xl:border-[#262630]': !last }"
     >
-      <div class="flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-500 dark:text-zinc-400">
+      <div class="flex items-center gap-1.5 text-[11px] xl:text-xs text-slate-500 dark:text-zinc-400">
         <span class="w-2 h-2 rounded-full shrink-0" [style.backgroundColor]="item.dotColor"></span>
-        <span class="truncate">{{ item.label }}</span>
+        <span class="truncate" [title]="item.label">{{ item.label }}</span>
         @if (item.tooltip) {
           <span
             class="text-[10px] text-slate-400 dark:text-zinc-500 cursor-help shrink-0"
@@ -16,7 +16,7 @@
           >ⓘ</span>
         }
       </div>
-      <div class="text-sm sm:text-base font-bold text-slate-900 dark:text-zinc-100 mt-0.5 sm:mt-1 truncate">
+      <div class="text-sm xl:text-base font-bold tabular-nums text-slate-900 dark:text-zinc-100 mt-0.5 sm:mt-1 truncate" [title]="item.value">
         {{ item.value }}
       </div>
     </div>

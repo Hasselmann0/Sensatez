@@ -190,68 +190,79 @@
       <table class="w-full text-left border-collapse">
         <thead>
           <tr
-            class="border-b border-slate-200 dark:border-[#262630] text-[11px] font-medium text-slate-400 dark:text-zinc-500"
+            class="border-b border-slate-200 dark:border-[#262630] text-[11px] font-medium text-slate-400 dark:text-zinc-500 whitespace-nowrap"
           >
-            <th class="py-3.5 px-5">Imóvel / Endereço ⌄</th>
-            <th class="py-3.5 px-4">Cód. de controle ⌄</th>
-            <th class="py-3.5 px-4">Proprietário ⌄</th>
-            <th class="py-3.5 px-4">Tipo ⌄</th>
-            <th class="py-3.5 px-4">Comissão ⌄</th>
-            <th class="py-3.5 px-4">Aluguel Sugerido ⌄</th>
-            <th class="py-3.5 px-4">Status ⌄</th>
-            <th class="py-3.5 px-5 text-right">Ações</th>
+            <th class="py-3.5 px-3.5 xl:px-5">Imóvel / Endereço ⌄</th>
+            <th class="py-3.5 px-3 xl:px-4">Cód. ⌄</th>
+            <th class="py-3.5 px-3 xl:px-4">Proprietário ⌄</th>
+            <th class="hidden 2xl:table-cell py-3.5 px-4">Tipo ⌄</th>
+            <th class="hidden xl:table-cell py-3.5 px-3 xl:px-4">Comissão ⌄</th>
+            <th class="py-3.5 px-3 xl:px-4">Aluguel ⌄</th>
+            <th class="py-3.5 px-3 xl:px-4">Status ⌄</th>
+            <th class="py-3.5 px-3.5 xl:px-5 text-right">Ações</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-200 dark:divide-[#22222A] text-xs">
           @for (prop of filteredProperties(); track prop.id) {
             <tr class="hover:bg-slate-50/80 dark:hover:bg-[#1B1B22] transition-colors">
-              <td class="py-4 px-5">
-                <div class="flex items-center gap-3.5">
+              <td class="py-3.5 px-3.5 xl:px-5 max-w-[230px] xl:max-w-[300px] 2xl:max-w-md">
+                <div class="flex items-center gap-3">
                   <div
                     class="w-9 h-9 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-[#1E1E26] flex items-center justify-center text-base shrink-0"
                   >
                     🏠
                   </div>
                   <div class="min-w-0">
-                    <div class="font-bold text-slate-900 dark:text-zinc-100 truncate max-w-md">
+                    <div
+                      class="font-bold text-slate-900 dark:text-zinc-100 truncate"
+                      [title]="prop.street + ', ' + prop.number + (prop.complement ? ' (' + prop.complement + ')' : '')"
+                    >
                       {{ prop.street }}, {{ prop.number }}
                       @if (prop.complement) {
                         <span class="font-normal text-slate-500"> ({{ prop.complement }})</span>
                       }
                     </div>
-                    <div class="text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5">
-                      {{ prop.neighborhood }} — {{ prop.city }}/{{ prop.state }} • CEP:
-                      {{ prop.zipCode | cepBr }}
+                    <div class="text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5 truncate">
+                      {{ prop.neighborhood }} — {{ prop.city }}/{{ prop.state }}
+                      <span class="hidden xl:inline"> • CEP: {{ prop.zipCode | cepBr }}</span>
                     </div>
                   </div>
                 </div>
               </td>
 
-              <td class="py-4 px-4 font-mono font-semibold text-slate-700 dark:text-zinc-300">
-                {{ prop.code }}
+              <td class="py-3.5 px-3 xl:px-4 font-mono font-semibold text-slate-700 dark:text-zinc-300 whitespace-nowrap">
+                <div>{{ prop.code }}</div>
+                <div class="2xl:hidden mt-1">
+                  <app-status-badge type="propertyType" [value]="prop.type" />
+                </div>
               </td>
 
-              <td class="py-4 px-4 font-medium text-slate-700 dark:text-zinc-200">
-                {{ prop.ownerName }}
+              <td class="py-3.5 px-3 xl:px-4 font-medium text-slate-700 dark:text-zinc-200 max-w-[160px] xl:max-w-[200px]">
+                <span class="truncate block" [title]="prop.ownerName">{{ prop.ownerName }}</span>
               </td>
 
-              <td class="py-4 px-4">
+              <td class="hidden 2xl:table-cell py-3.5 px-4 whitespace-nowrap">
                 <app-status-badge type="propertyType" [value]="prop.type" />
               </td>
 
-              <td class="py-4 px-4 text-slate-600 dark:text-zinc-300">
+              <td class="hidden xl:table-cell py-3.5 px-3 xl:px-4 text-slate-600 dark:text-zinc-300 whitespace-nowrap tabular-nums">
                 {{ prop.defaultCommissionPercentage }}%
               </td>
 
-              <td class="py-4 px-4 font-bold text-slate-900 dark:text-zinc-100">
-                {{ prop.suggestedRentAmount | currency: 'BRL' }}
+              <td class="py-3.5 px-3 xl:px-4 whitespace-nowrap tabular-nums">
+                <div class="font-bold text-slate-900 dark:text-zinc-100">
+                  {{ prop.suggestedRentAmount | currency: 'BRL' }}
+                </div>
+                <div class="xl:hidden text-[10px] text-slate-400">
+                  Comissão {{ prop.defaultCommissionPercentage }}%
+                </div>
               </td>
 
-              <td class="py-4 px-4">
+              <td class="py-3.5 px-3 xl:px-4 whitespace-nowrap">
                 <app-status-badge type="propertyStatus" [value]="prop.status" />
               </td>
 
-              <td class="py-4 px-5 text-right whitespace-nowrap space-x-1.5">
+              <td class="py-3.5 px-3.5 xl:px-5 text-right whitespace-nowrap space-x-1.5">
                 @if (prop.status === PropertyStatus.Available) {
                   <button
                     type="button"
