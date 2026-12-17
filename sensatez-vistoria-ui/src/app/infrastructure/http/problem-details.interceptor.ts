@@ -1,10 +1,12 @@
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ProblemDetails } from '../../domain/models/problem-details.model';
 import { NotificationPort, SessionStoragePort } from '../../domain/ports/ports.tokens';
+
+export const SKIP_ERROR_TOAST = new HttpContextToken<boolean>(() => false);
 
 export function extractProblemMessage(
   err: HttpErrorResponse,
@@ -53,6 +55,7 @@ export const problemDetailsInterceptor: HttpInterceptorFn = (req, next) => {
   const sessionStorage = inject(SessionStoragePort);
 
   const isApiUrl = isTrustedApiRequest(req.url);
+  const skipErrorToast = req.context.get(SKIP_ERROR_TOAST);
 
   return next(req).pipe(
     catchError((err: HttpErrorResponse) => {
@@ -68,6 +71,8 @@ export const problemDetailsInterceptor: HttpInterceptorFn = (req, next) => {
         if (!router.url.startsWith('/login')) {
           router.navigate(['/login']);
         }
+      } else if (skipErrorToast) {
+        return throwError(() => err);
       } else if (err.status === 400) {
         notification.warning(
           extractProblemMessage(err, 'Verifique os dados informados.'),

@@ -1,5 +1,6 @@
 import { Observable } from 'rxjs';
 import {
+  AiRoomAnalysisJobResponse,
   AiRoomAnalysisResponse,
   ConfirmPdfUploadRequest,
   ConfirmPhotoUploadRequest,
@@ -52,6 +53,17 @@ export abstract class InspectionPort {
     inspectionId: string,
     roomId: string
   ): Observable<AiRoomAnalysisResponse>;
+
+  abstract startRoomAiAnalysisJob(
+    inspectionId: string,
+    roomId: string
+  ): Observable<AiRoomAnalysisJobResponse>;
+
+  abstract getRoomAiAnalysisJob(
+    inspectionId: string,
+    roomId: string,
+    jobId: string
+  ): Observable<AiRoomAnalysisJobResponse>;
 
   abstract requestPhotoUploadUrl(
     inspectionId: string,

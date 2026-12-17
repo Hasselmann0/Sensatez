@@ -375,6 +375,32 @@ export interface AiRoomAnalysisResponse {
   modelUsed: string;
   checklistSuggestions: AiChecklistSuggestionResponse[];
   photoCaptionSuggestions: AiPhotoCaptionSuggestionResponse[];
+  analyzedPhotosCount?: number;
+  totalPhotosInRoom?: number;
+  batchesProcessed?: number;
+}
+
+export type AiRoomAnalysisJobStatus =
+  | 'Queued'
+  | 'ProcessingBatches'
+  | 'Consolidating'
+  | 'Completed'
+  | 'Failed';
+
+export interface AiRoomAnalysisJobResponse {
+  jobId: string;
+  inspectionId: string;
+  roomId: string;
+  status: AiRoomAnalysisJobStatus;
+  totalPhotos: number;
+  processedPhotos: number;
+  currentBatch: number;
+  totalBatches: number;
+  stageMessage: string | null;
+  errorMessage: string | null;
+  result: AiRoomAnalysisResponse | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
 }
 
 // ============================================================================

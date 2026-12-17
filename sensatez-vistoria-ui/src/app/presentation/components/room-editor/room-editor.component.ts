@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -392,28 +393,105 @@ const BOTTOM_ROW_CONDITIONS: ReadonlyArray<ConditionButtonOption> = [
           ></textarea>
         </div>
 
-        <button
-          type="button"
-          (click)="analyzeWithAi()"
-          [disabled]="readonlyMode() || room().photos.length === 0 || isAnalyzingThisRoom() || inspectionStore.uploadingPhotos()"
-          class="min-h-[48px] flex items-center justify-center px-3.5 rounded-[12px] gap-2 border border-[var(--brand-gold)] bg-[var(--brand-gold)]/10 hover:bg-[var(--brand-gold)]/18 text-[var(--brand-gold)] font-display text-[14px] font-bold active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed transition"
-        >
-          @if (isAnalyzingThisRoom()) {
-            <span class="size-4 rounded-full border-2 border-[var(--brand-gold)]/30 border-t-[var(--brand-gold)] animate-spin"></span>
-            <span>Analisando ambiente com IA...</span>
-          } @else {
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
-              <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" />
-            </svg>
-            <span>Analisar Ambiente com IA</span>
-          }
-        </button>
+        @if (isAnalyzingThisRoom()) {
+          @let job = currentRoomAiJob();
+          <div
+            role="status"
+            aria-live="polite"
+            [class]="isConsolidatingAi()
+              ? 'rounded-[12px] p-3.5 bg-[var(--dark-card)] border border-[var(--brand-gold)]/70 flex flex-col gap-2.5'
+              : 'rounded-[12px] p-3.5 bg-[var(--dark-card)] border border-[var(--brand-gold)]/55 flex flex-col gap-2.5'"
+          >
+            <!-- Linha 1: Header -->
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="size-4 rounded-full border-2 border-[var(--brand-gold)]/30 border-t-[var(--brand-gold)] animate-spin shrink-0"></span>
+                @if (isConsolidatingAi()) {
+                  <span class="font-display text-[13px] font-bold text-[var(--brand-gold)] truncate">
+                    Consolidando checklist...
+                  </span>
+                } @else if (job?.status === 'Queued') {
+                  <span class="font-display text-[13px] font-bold text-[var(--dark-text)] truncate">
+                    Preparando análise com IA...
+                  </span>
+                } @else {
+                  <span class="font-display text-[13px] font-bold text-[var(--dark-text)] truncate">
+                    Analisando fotos com IA
+                  </span>
+                }
+              </div>
 
-        @if (room().photos.length === 0 && !readonlyMode()) {
-          <p class="font-body text-[11px] text-[var(--dark-muted)] px-1">
-            Envie ao menos 1 foto do ambiente para habilitar a análise automática com IA.
-          </p>
+              @if (isConsolidatingAi() && job) {
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-[6px] bg-[var(--status-bom)]/15 text-[var(--status-bom)] shrink-0">
+                  {{ job.totalPhotos }}/{{ job.totalPhotos }} fotos
+                </span>
+              } @else if (job && job.totalBatches > 0) {
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-[6px] bg-[var(--brand-gold)]/16 text-[var(--brand-gold)] shrink-0">
+                  Lote {{ currentAiBatchDisplay() }}/{{ job.totalBatches }}
+                </span>
+              }
+            </div>
+
+            <!-- Linha 2: Barra de progresso linear -->
+            <div class="w-full h-1.5 rounded-full overflow-hidden bg-[var(--dark-border)]">
+              <div
+                class="h-full rounded-full transition-all duration-500 bg-gradient-to-r from-[var(--brand-gold-dark)] to-[var(--brand-gold)]"
+                [style.width.%]="aiProgressPercent()"
+              ></div>
+            </div>
+
+            <!-- Linha 3: Contagem e % -->
+            <div class="flex items-center justify-between font-body text-[11px] text-[var(--dark-muted)]">
+              @if (isConsolidatingAi() && job) {
+                <span>Unificando achados dos {{ job.totalBatches }} lotes</span>
+              } @else if (job) {
+                <span>{{ job.processedPhotos }} de {{ job.totalPhotos }} fotos analisadas</span>
+              } @else {
+                <span>Iniciando análise...</span>
+              }
+              <span class="font-semibold text-[var(--dark-text)] tabular-nums">{{ aiProgressPercent() }}%</span>
+            </div>
+
+            <!-- Linha 4: Subtexto de próxima etapa -->
+            @if (job && !isConsolidatingAi() && job.totalBatches > 1) {
+              <p class="font-body text-[11px] text-[var(--dark-muted)]">
+                Próxima etapa: consolidação do checklist
+              </p>
+            }
+          </div>
+        } @else {
+          <button
+            type="button"
+            (click)="analyzeWithAi()"
+            [disabled]="readonlyMode() || room().photos.length === 0 || isAnalyzingThisRoom() || inspectionStore.uploadingPhotos()"
+            class="min-h-[48px] flex items-center justify-between px-3.5 rounded-[12px] gap-2 border border-[var(--brand-gold)] bg-[var(--brand-gold)]/10 hover:bg-[var(--brand-gold)]/18 text-[var(--brand-gold)] font-display text-[14px] font-bold active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed transition"
+          >
+            <span class="flex items-center gap-2 min-w-0">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true">
+                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+                <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" />
+              </svg>
+              <span class="truncate">Analisar Ambiente com IA</span>
+            </span>
+
+            @if (room().photos.length > 0) {
+              <span class="font-body text-[11px] font-semibold px-2 py-0.5 rounded-[6px] bg-[var(--brand-gold)]/16 text-[var(--dark-text)] shrink-0">
+                {{ room().photos.length }} {{ room().photos.length === 1 ? 'foto' : 'fotos' }}
+              </span>
+            }
+          </button>
+
+          @if (room().photos.length === 0 && !readonlyMode()) {
+            <p class="font-body text-[11px] text-[var(--dark-muted)] px-1">
+              Envie ao menos 1 foto do ambiente para habilitar a análise automática com IA.
+            </p>
+          }
+
+          @if (room().photos.length > aiMaxPhotosLimit && !readonlyMode()) {
+            <p class="font-body text-[11px] text-[var(--dark-muted)] px-1">
+              Este ambiente possui {{ room().photos.length }} fotos. A IA analisará as {{ aiMaxPhotosLimit }} primeiras em 5 lotes.
+            </p>
+          }
         }
 
         @if (aiReviewNotice()) {
@@ -641,18 +719,50 @@ export class RoomEditorComponent {
   protected readonly addingCustomItem = signal<boolean>(false);
   protected readonly newCustomCategory = signal<string>('');
 
+  protected readonly aiMaxPhotosLimit = 30;
+
   protected readonly isAnalyzingThisRoom = computed(
     () => this.inspectionStore.analyzingRoomId() === this.room().id
   );
   protected readonly isDeletingThisRoom = computed(
     () => this.inspectionStore.deletingRoomId() === this.room().id
   );
+  protected readonly currentRoomAiJob = computed(() => {
+    const job = this.inspectionStore.activeAiJob();
+    return job && job.roomId === this.room().id ? job : null;
+  });
+  protected readonly aiProgressPercent = computed(() => {
+    const job = this.currentRoomAiJob();
+    if (!job) return 8;
+    if (job.status === 'Completed') return 100;
+    if (job.status === 'Consolidating') return 92;
+    if (job.status === 'Queued') return 8;
+    if (job.totalPhotos <= 0) return 15;
+    const ratio = job.processedPhotos / job.totalPhotos;
+    return Math.min(85, Math.max(12, Math.round(12 + ratio * 73)));
+  });
+  protected readonly isConsolidatingAi = computed(
+    () => this.currentRoomAiJob()?.status === 'Consolidating'
+  );
+  protected readonly currentAiBatchDisplay = computed(() =>
+    Math.max(1, this.currentRoomAiJob()?.currentBatch ?? 1)
+  );
 
+  private readonly destroyRef = inject(DestroyRef);
+  private destroyed = false;
   private loadedRoomId: string | null = null;
   private localKeySeq = 0;
   private savedTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      if (this.savedTimer) {
+        clearTimeout(this.savedTimer);
+        this.savedTimer = null;
+      }
+    });
+
     effect(
       () => {
         const currentRoom = this.room();
@@ -874,8 +984,8 @@ export class RoomEditorComponent {
     const trimmedNotes = this.draftQuickNotes().trim();
     const persistedNotes = (currentRoom.inspectorQuickNotes ?? '').trim();
 
-    // Salva notas rápidas (e estado atual do ambiente) antes de enviar à IA caso tenham mudado
-    if (trimmedNotes !== persistedNotes) {
+    // Salva alterações pendentes do rascunho (nome, notas rápidas ou categorias) antes de enviar à IA
+    if (this.isDirty() || trimmedNotes !== persistedNotes) {
       const savedBeforeAi = await this.persistRoomDraft(false);
       if (!savedBeforeAi) {
         return;
@@ -887,7 +997,7 @@ export class RoomEditorComponent {
       currentRoom.id
     );
 
-    if (!analysis) {
+    if (!analysis || this.destroyed || this.room().id !== currentRoom.id) {
       return;
     }
 
@@ -961,9 +1071,21 @@ export class RoomEditorComponent {
         ? ` ${suggestedCaptionsCount} ${suggestedCaptionsCount === 1 ? 'legenda sugerida' : 'legendas sugeridas'} para revisão (clique no ✓ de cada foto para salvar).`
         : '';
 
-    this.aiReviewNotice.set(
-      `Sugestões da IA aplicadas no rascunho.${captionsNote} Revise os itens abaixo e clique em "Salvar Ambiente".`
-    );
+    let noticeMessage = `Sugestões da IA aplicadas no rascunho.${captionsNote} Revise os itens abaixo e clique em "Salvar Ambiente".`;
+    if (analysis.analyzedPhotosCount && analysis.analyzedPhotosCount > 0) {
+      const batches = analysis.batchesProcessed ?? 1;
+      if (batches > 1) {
+        if (analysis.totalPhotosInRoom && analysis.analyzedPhotosCount < analysis.totalPhotosInRoom) {
+          noticeMessage = `Análise concluída para ${analysis.analyzedPhotosCount} de ${analysis.totalPhotosInRoom} fotos (${batches} lotes consolidados).${captionsNote} Revise os itens abaixo e clique em "Salvar Ambiente".`;
+        } else {
+          noticeMessage = `Todas as ${analysis.analyzedPhotosCount} fotos (${batches} lotes) foram analisadas e consolidadas.${captionsNote} Revise os itens abaixo e clique em "Salvar Ambiente".`;
+        }
+      } else {
+        noticeMessage = `Análise concluída para ${analysis.analyzedPhotosCount} ${analysis.analyzedPhotosCount === 1 ? 'foto' : 'fotos'}.${captionsNote} Revise os itens abaixo e clique em "Salvar Ambiente".`;
+      }
+    }
+
+    this.aiReviewNotice.set(noticeMessage);
     this.notificationStore.success(
       'Sugestões da IA aplicadas para revisão! Confirme as legendas desejadas e clique em Salvar Ambiente.',
       'Assistente IA'

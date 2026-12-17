@@ -588,6 +588,10 @@ export class InspectionWorkspacePage implements OnInit {
   });
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.inspectionStore.clearSelectedInspection();
+    });
+
     effect(
       () => {
         const list = this.rooms();
