@@ -148,6 +148,7 @@ public class InspectionsController(
     }
 
     [HttpPost("{id:guid}/photos/confirm")]
+    [EnableRateLimiting("storage-confirm")]
     public async Task<ActionResult<InspectionPhotoResponse>> ConfirmPhotoUpload(
         Guid id,
         [FromBody] ConfirmPhotoUploadRequest request,
@@ -197,6 +198,7 @@ public class InspectionsController(
     }
 
     [HttpPost("{id:guid}/pdf/confirm")]
+    [EnableRateLimiting("storage-confirm")]
     public async Task<ActionResult<DownloadUrlResponse>> ConfirmPdfUpload(
         Guid id,
         [FromBody] ConfirmPdfUploadRequest request,
