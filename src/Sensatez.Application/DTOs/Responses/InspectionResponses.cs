@@ -123,4 +123,22 @@ public record AiRoomAnalysisResponse(
     Guid RoomId,
     string ModelUsed,
     IReadOnlyList<AiChecklistSuggestionResponse> ChecklistSuggestions,
-    IReadOnlyList<AiPhotoCaptionSuggestionResponse> PhotoCaptionSuggestions);
+    IReadOnlyList<AiPhotoCaptionSuggestionResponse> PhotoCaptionSuggestions,
+    int AnalyzedPhotosCount = 0,
+    int TotalPhotosInRoom = 0,
+    int BatchesProcessed = 1);
+
+public record AiRoomAnalysisJobResponse(
+    Guid JobId,
+    Guid InspectionId,
+    Guid RoomId,
+    string Status,
+    int TotalPhotos,
+    int ProcessedPhotos,
+    int CurrentBatch,
+    int TotalBatches,
+    string? StageMessage,
+    string? ErrorMessage,
+    AiRoomAnalysisResponse? Result,
+    DateTime CreatedAtUtc,
+    DateTime UpdatedAtUtc);

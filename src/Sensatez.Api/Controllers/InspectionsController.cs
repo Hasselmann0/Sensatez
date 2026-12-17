@@ -15,7 +15,8 @@ namespace Sensatez.Api.Controllers;
 [Route("api/inspections")]
 public class InspectionsController(
     IInspectionService inspectionService,
-    IInspectionAiService inspectionAiService) : ControllerBase
+    IInspectionAiService inspectionAiService,
+    IInspectionAiJobService inspectionAiJobService) : ControllerBase
 {
     [HttpGet("room-templates")]
     public ActionResult<IReadOnlyList<RoomTemplateResponse>> GetRoomTemplates()
@@ -111,6 +112,30 @@ public class InspectionsController(
         return Ok(analysis);
     }
 
+    [HttpPost("{id:guid}/rooms/{roomId:guid}/analyze-ai/jobs")]
+    [EnableRateLimiting("ai-vision")]
+    public async Task<ActionResult<AiRoomAnalysisJobResponse>> EnqueueRoomAnalysisWithAi(
+        Guid id,
+        Guid roomId,
+        CancellationToken ct = default)
+    {
+        var userId = GetAuthenticatedUserId();
+        var job = await inspectionAiJobService.EnqueueRoomAnalysisAsync(id, roomId, userId, ct);
+        return StatusCode(StatusCodes.Status202Accepted, job);
+    }
+
+    [HttpGet("{id:guid}/rooms/{roomId:guid}/analyze-ai/jobs/{jobId:guid}")]
+    [EnableRateLimiting("ai-job-poll")]
+    public ActionResult<AiRoomAnalysisJobResponse> GetRoomAnalysisJobStatus(
+        Guid id,
+        Guid roomId,
+        Guid jobId)
+    {
+        var userId = GetAuthenticatedUserId();
+        var job = inspectionAiJobService.GetJobStatus(id, roomId, jobId, userId);
+        return Ok(job);
+    }
+
     [HttpPost("{id:guid}/photos/upload-url")]
     [EnableRateLimiting("storage-upload")]
     public async Task<ActionResult<PresignedUrlResponse>> RequestPhotoUploadUrl(
@@ -123,6 +148,7 @@ public class InspectionsController(
     }
 
     [HttpPost("{id:guid}/photos/confirm")]
+    [EnableRateLimiting("storage-confirm")]
     public async Task<ActionResult<InspectionPhotoResponse>> ConfirmPhotoUpload(
         Guid id,
         [FromBody] ConfirmPhotoUploadRequest request,
@@ -172,6 +198,7 @@ public class InspectionsController(
     }
 
     [HttpPost("{id:guid}/pdf/confirm")]
+    [EnableRateLimiting("storage-confirm")]
     public async Task<ActionResult<DownloadUrlResponse>> ConfirmPdfUpload(
         Guid id,
         [FromBody] ConfirmPdfUploadRequest request,

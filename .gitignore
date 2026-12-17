@@ -486,3 +486,11 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Frontend (Angular / Node.js)
+node_modules/
+dist/
+.angular/
+out-tsc/
+*.tsbuildinfo
+

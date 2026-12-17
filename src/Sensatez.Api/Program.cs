@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage;
-using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
 using Sensatez.Api.Middlewares;
 using Sensatez.Api.Security;
@@ -126,6 +125,24 @@ builder.Services.AddRateLimiter(options =>
             });
     });
 
+    options.AddPolicy("ai-job-poll", httpContext =>
+    {
+        var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? httpContext.User.FindFirstValue("sub");
+        var partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? $"user:{userId}"
+            : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: partitionKey,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+
     options.AddPolicy("storage-upload", httpContext =>
     {
         var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -138,7 +155,25 @@ builder.Services.AddRateLimiter(options =>
             partitionKey: partitionKey,
             factory: _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 30,
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+
+    options.AddPolicy("storage-confirm", httpContext =>
+    {
+        var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? httpContext.User.FindFirstValue("sub");
+        var partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? $"user:{userId}"
+            : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: partitionKey,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 120,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             });
@@ -171,13 +206,16 @@ builder.Services.Configure<GeminiOptions>(options =>
     }
 });
 
-builder.Services.AddHttpClient<IInspectionAiService, GeminiInspectionAiService>((sp, client) =>
+builder.Services.AddHttpClient<IInspectionAiService, GeminiInspectionAiService>(client =>
 {
-    var options = sp.GetRequiredService<IOptions<GeminiOptions>>().Value;
-    var timeoutSeconds = options.TimeoutSeconds > 0 ? options.TimeoutSeconds : 45;
     client.BaseAddress = new Uri("https://generativelanguage.googleapis.com/");
-    client.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
+    client.Timeout = Timeout.InfiniteTimeSpan;
 });
+
+builder.Services.AddSingleton<InMemoryInspectionAiJobService>();
+builder.Services.AddSingleton<IInspectionAiJobService>(sp =>
+    sp.GetRequiredService<InMemoryInspectionAiJobService>());
+builder.Services.AddHostedService<InspectionAiJobWorker>();
 
 // Register Repositories and Services (Scoped) here:
 builder.Services.AddScoped<IOwnerRepository, OwnerRepository>();

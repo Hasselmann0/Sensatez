@@ -1,8 +1,9 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
+  AiRoomAnalysisJobResponse,
   AiRoomAnalysisResponse,
   ConfirmPdfUploadRequest,
   ConfirmPhotoUploadRequest,
@@ -28,6 +29,7 @@ import {
   UpdatePhotoRequest
 } from '../../domain/models/inspection.model';
 import { InspectionPort } from '../../domain/ports/inspection.port';
+import { SKIP_ERROR_TOAST } from '../http/problem-details.interceptor';
 
 @Injectable({ providedIn: 'root' })
 export class HttpInspectionAdapter extends InspectionPort {
@@ -113,6 +115,27 @@ export class HttpInspectionAdapter extends InspectionPort {
     return this.http.post<AiRoomAnalysisResponse>(
       `${this.inspectionsUrl}/${encodeURIComponent(inspectionId)}/rooms/${encodeURIComponent(roomId)}/analyze-ai`,
       {}
+    );
+  }
+
+  override startRoomAiAnalysisJob(
+    inspectionId: string,
+    roomId: string
+  ): Observable<AiRoomAnalysisJobResponse> {
+    return this.http.post<AiRoomAnalysisJobResponse>(
+      `${this.inspectionsUrl}/${encodeURIComponent(inspectionId)}/rooms/${encodeURIComponent(roomId)}/analyze-ai/jobs`,
+      {}
+    );
+  }
+
+  override getRoomAiAnalysisJob(
+    inspectionId: string,
+    roomId: string,
+    jobId: string
+  ): Observable<AiRoomAnalysisJobResponse> {
+    return this.http.get<AiRoomAnalysisJobResponse>(
+      `${this.inspectionsUrl}/${encodeURIComponent(inspectionId)}/rooms/${encodeURIComponent(roomId)}/analyze-ai/jobs/${encodeURIComponent(jobId)}`,
+      { context: new HttpContext().set(SKIP_ERROR_TOAST, true) }
     );
   }
 

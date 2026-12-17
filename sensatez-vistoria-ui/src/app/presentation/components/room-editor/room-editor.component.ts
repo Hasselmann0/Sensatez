@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -392,28 +393,105 @@ const BOTTOM_ROW_CONDITIONS: ReadonlyArray<ConditionButtonOption> = [
           ></textarea>
         </div>
 
-        <button
-          type="button"
-          (click)="analyzeWithAi()"
-          [disabled]="readonlyMode() || room().photos.length === 0 || isAnalyzingThisRoom() || inspectionStore.uploadingPhotos()"
-          class="min-h-[48px] flex items-center justify-center px-3.5 rounded-[12px] gap-2 border border-[var(--brand-gold)] bg-[var(--brand-gold)]/10 hover:bg-[var(--brand-gold)]/18 text-[var(--brand-gold)] font-display text-[14px] font-bold active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed transition"
-        >
-          @if (isAnalyzingThisRoom()) {
-            <span class="size-4 rounded-full border-2 border-[var(--brand-gold)]/30 border-t-[var(--brand-gold)] animate-spin"></span>
-            <span>Analisando ambiente com IA...</span>
-          } @else {
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
-              <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" />
-            </svg>
-            <span>Analisar Ambiente com IA</span>
-          }
-        </button>
+        @if (isAnalyzingThisRoom()) {
+          @let job = currentRoomAiJob();
+          <div
+            role="status"
+            aria-live="polite"
+            [class]="isConsolidatingAi()
+              ? 'rounded-[12px] p-3.5 bg-[var(--dark-card)] border border-[var(--brand-gold)]/70 flex flex-col gap-2.5'
+              : 'rounded-[12px] p-3.5 bg-[var(--dark-card)] border border-[var(--brand-gold)]/55 flex flex-col gap-2.5'"
+          >
+            <!-- Linha 1: Header -->
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="size-4 rounded-full border-2 border-[var(--brand-gold)]/30 border-t-[var(--brand-gold)] animate-spin shrink-0"></span>
+                @if (isConsolidatingAi()) {
+                  <span class="font-display text-[13px] font-bold text-[var(--brand-gold)] truncate">
+                    Consolidando checklist...
+                  </span>
+                } @else if (job?.status === 'Queued') {
+                  <span class="font-display text-[13px] font-bold text-[var(--dark-text)] truncate">
+                    Preparando análise com IA...
+                  </span>
+                } @else {
+                  <span class="font-display text-[13px] font-bold text-[var(--dark-text)] truncate">
+                    Analisando fotos com IA
+                  </span>
+                }
+              </div>
 
-        @if (room().photos.length === 0 && !readonlyMode()) {
-          <p class="font-body text-[11px] text-[var(--dark-muted)] px-1">
-            Envie ao menos 1 foto do ambiente para habilitar a análise automática com IA.
-          </p>
+              @if (isConsolidatingAi() && job) {
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-[6px] bg-[var(--status-bom)]/15 text-[var(--status-bom)] shrink-0">
+                  {{ job.totalPhotos }}/{{ job.totalPhotos }} fotos
+                </span>
+              } @else if (job && job.totalBatches > 0) {
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-[6px] bg-[var(--brand-gold)]/16 text-[var(--brand-gold)] shrink-0">
+                  Lote {{ currentAiBatchDisplay() }}/{{ job.totalBatches }}
+                </span>
+              }
+            </div>
+
+            <!-- Linha 2: Barra de progresso linear -->
+            <div class="w-full h-1.5 rounded-full overflow-hidden bg-[var(--dark-border)]">
+              <div
+                class="h-full rounded-full transition-all duration-500 bg-gradient-to-r from-[var(--brand-gold-dark)] to-[var(--brand-gold)]"
+                [style.width.%]="aiProgressPercent()"
+              ></div>
+            </div>
+
+            <!-- Linha 3: Contagem e % -->
+            <div class="flex items-center justify-between font-body text-[11px] text-[var(--dark-muted)]">
+              @if (isConsolidatingAi() && job) {
+                <span>Unificando achados dos {{ job.totalBatches }} lotes</span>
+              } @else if (job) {
+                <span>{{ job.processedPhotos }} de {{ job.totalPhotos }} fotos analisadas</span>
+              } @else {
+                <span>Iniciando análise...</span>
+              }
+              <span class="font-semibold text-[var(--dark-text)] tabular-nums">{{ aiProgressPercent() }}%</span>
+            </div>
+
+            <!-- Linha 4: Subtexto de próxima etapa -->
+            @if (job && !isConsolidatingAi() && job.totalBatches > 1) {
+              <p class="font-body text-[11px] text-[var(--dark-muted)]">
+                Próxima etapa: consolidação do checklist
+              </p>
+            }
+          </div>
+        } @else {
+          <button
+            type="button"
+            (click)="analyzeWithAi()"
+            [disabled]="readonlyMode() || room().photos.length === 0 || isAnalyzingThisRoom() || inspectionStore.uploadingPhotos()"
+            class="min-h-[48px] flex items-center justify-between px-3.5 rounded-[12px] gap-2 border border-[var(--brand-gold)] bg-[var(--brand-gold)]/10 hover:bg-[var(--brand-gold)]/18 text-[var(--brand-gold)] font-display text-[14px] font-bold active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed transition"
+          >
+            <span class="flex items-center gap-2 min-w-0">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true">
+                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+                <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" />
+              </svg>
+              <span class="truncate">Analisar Ambiente com IA</span>
+            </span>
+
+            @if (room().photos.length > 0) {
+              <span class="font-body text-[11px] font-semibold px-2 py-0.5 rounded-[6px] bg-[var(--brand-gold)]/16 text-[var(--dark-text)] shrink-0">
+                {{ room().photos.length }} {{ room().photos.length === 1 ? 'foto' : 'fotos' }}
+              </span>
+            }
+          </button>
+
+          @if (room().photos.length === 0 && !readonlyMode()) {
+            <p class="font-body text-[11px] text-[var(--dark-muted)] px-1">
+              Envie ao menos 1 foto do ambiente para habilitar a análise automática com IA.
+            </p>
+          }
+
+          @if (room().photos.length > aiMaxPhotosLimit && !readonlyMode()) {
+            <p class="font-body text-[11px] text-[var(--dark-muted)] px-1">
+              Este ambiente possui {{ room().photos.length }} fotos. A IA analisará as {{ aiMaxPhotosLimit }} primeiras em 5 lotes.
+            </p>
+          }
         }
 
         @if (aiReviewNotice()) {
@@ -641,18 +719,53 @@ export class RoomEditorComponent {
   protected readonly addingCustomItem = signal<boolean>(false);
   protected readonly newCustomCategory = signal<string>('');
 
+  protected readonly aiMaxPhotosLimit = 30;
+
   protected readonly isAnalyzingThisRoom = computed(
     () => this.inspectionStore.analyzingRoomId() === this.room().id
   );
   protected readonly isDeletingThisRoom = computed(
     () => this.inspectionStore.deletingRoomId() === this.room().id
   );
+  protected readonly currentRoomAiJob = computed(() => {
+    const job = this.inspectionStore.activeAiJob();
+    return job && job.roomId === this.room().id ? job : null;
+  });
+  protected readonly aiProgressPercent = computed(() => {
+    const job = this.currentRoomAiJob();
+    if (!job) return 8;
+    if (job.status === 'Completed') return 100;
+    if (job.status === 'Consolidating') return 92;
+    if (job.status === 'Queued') return 8;
+    if (job.totalPhotos <= 0) return 15;
+    const ratio = job.processedPhotos / job.totalPhotos;
+    return Math.min(85, Math.max(12, Math.round(12 + ratio * 73)));
+  });
+  protected readonly isConsolidatingAi = computed(
+    () => this.currentRoomAiJob()?.status === 'Consolidating'
+  );
+  protected readonly currentAiBatchDisplay = computed(() =>
+    Math.max(1, this.currentRoomAiJob()?.currentBatch ?? 1)
+  );
 
+  private readonly destroyRef = inject(DestroyRef);
+  private destroyed = false;
   private loadedRoomId: string | null = null;
   private localKeySeq = 0;
+  private draftRevision = 0;
+  private persistInFlight: Promise<boolean> | null = null;
+  private trailingAutoSavePending = false;
   private savedTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      if (this.savedTimer) {
+        clearTimeout(this.savedTimer);
+        this.savedTimer = null;
+      }
+    });
+
     effect(
       () => {
         const currentRoom = this.room();
@@ -670,6 +783,8 @@ export class RoomEditorComponent {
   }
 
   private hydrateFromRoom(room: InspectionRoomResponse): void {
+    this.draftRevision++;
+    this.trailingAutoSavePending = false;
     this.draftName.set(room.name);
     this.draftQuickNotes.set(room.inspectorQuickNotes ?? '');
     this.draftItems.set(
@@ -734,12 +849,14 @@ export class RoomEditorComponent {
 
   protected onRoomNameInput(event: Event): void {
     const value = (event.target as HTMLInputElement).value;
+    this.draftRevision++;
     this.draftName.set(value);
     this.setDirty(true);
   }
 
   protected onQuickNotesInput(event: Event): void {
     const value = (event.target as HTMLTextAreaElement).value;
+    this.draftRevision++;
     this.draftQuickNotes.set(value);
     this.setDirty(true);
   }
@@ -773,7 +890,7 @@ export class RoomEditorComponent {
     const currentRoom = this.room();
     const roomName = this.draftName().trim() || currentRoom.name;
 
-    await this.inspectionStore.uploadRoomPhotos(
+    const uploaded = await this.inspectionStore.uploadRoomPhotos(
       this.inspectionId(),
       currentRoom.id,
       roomName,
@@ -783,6 +900,15 @@ export class RoomEditorComponent {
         existingPhotoCount: currentRoom.photos.length
       }
     );
+
+    if (
+      uploaded.length > 0 &&
+      !this.destroyed &&
+      this.room().id === currentRoom.id &&
+      this.isDirty()
+    ) {
+      await this.autoSaveRoomDraft();
+    }
   }
 
   protected formatPhotoNumber(index: number): string {
@@ -874,8 +1000,8 @@ export class RoomEditorComponent {
     const trimmedNotes = this.draftQuickNotes().trim();
     const persistedNotes = (currentRoom.inspectorQuickNotes ?? '').trim();
 
-    // Salva notas rápidas (e estado atual do ambiente) antes de enviar à IA caso tenham mudado
-    if (trimmedNotes !== persistedNotes) {
+    // Salva alterações pendentes do rascunho (nome, notas rápidas ou categorias) antes de enviar à IA
+    if (this.isDirty() || trimmedNotes !== persistedNotes) {
       const savedBeforeAi = await this.persistRoomDraft(false);
       if (!savedBeforeAi) {
         return;
@@ -887,14 +1013,15 @@ export class RoomEditorComponent {
       currentRoom.id
     );
 
-    if (!analysis) {
+    if (!analysis || this.destroyed || this.room().id !== currentRoom.id) {
       return;
     }
 
-    this.applyAiAnalysis(analysis);
+    await this.applyAiAnalysis(analysis);
   }
 
-  private applyAiAnalysis(analysis: AiRoomAnalysisResponse): void {
+  private async applyAiAnalysis(analysis: AiRoomAnalysisResponse): Promise<void> {
+    const targetRoomId = this.room().id;
     const currentItems = [...this.draftItems()];
     const existingKeys = new Set(currentItems.map(item => this.normalizeText(item.category)));
 
@@ -926,15 +1053,22 @@ export class RoomEditorComponent {
       }
     }
 
+    this.draftRevision++;
     this.draftItems.set(currentItems);
     this.setDirty(true);
 
-    // Aplica sugestões de legenda apenas no rascunho local (sem PATCH automático antes da revisão humana)
+    // Salva automaticamente o checklist gerado pela IA no banco
+    const checklistSaved = await this.persistRoomDraft(false, { silentValidation: true });
+
+    if (this.destroyed || this.room().id !== targetRoomId) {
+      return;
+    }
+
+    // Identifica legendas sugeridas pela IA para fotos que ainda possuem legenda genérica e salva automaticamente
     const roomPhotos = this.room().photos;
     const currentRoomName = this.draftName().trim() || this.room().name;
-    let suggestedCaptionsCount = 0;
     const pendingCaptionUpdates: Record<string, string> = {};
-    const pendingAiFlags: Record<string, boolean> = {};
+    const batchCaptionPayload: Array<{ photoId: string; localDetail: string; sortOrder: number }> = [];
 
     for (const captionSuggestion of analysis.photoCaptionSuggestions ?? []) {
       const suggested = captionSuggestion.suggestedLocalDetail?.trim();
@@ -946,26 +1080,83 @@ export class RoomEditorComponent {
       const currentCaption = this.getPhotoCaption(photo);
       if (this.isGenericPhotoCaption(currentCaption, currentRoomName)) {
         pendingCaptionUpdates[photo.id] = suggested;
-        pendingAiFlags[photo.id] = true;
-        suggestedCaptionsCount++;
+        batchCaptionPayload.push({
+          photoId: photo.id,
+          localDetail: suggested,
+          sortOrder: photo.sortOrder
+        });
       }
     }
 
-    if (suggestedCaptionsCount > 0) {
+    let savedCaptionsCount = 0;
+    let pendingManualCaptionsCount = 0;
+
+    if (batchCaptionPayload.length > 0) {
       this.photoCaptions.update(map => ({ ...map, ...pendingCaptionUpdates }));
-      this.aiSuggestedCaptionPhotoIds.update(map => ({ ...map, ...pendingAiFlags }));
+
+      const savedPhotos = await this.inspectionStore.updatePhotoCaptionsBatchAsync(
+        this.inspectionId(),
+        batchCaptionPayload
+      );
+
+      if (this.destroyed || this.room().id !== targetRoomId) {
+        return;
+      }
+
+      const savedIds = new Set(savedPhotos.map(p => p.id));
+      savedCaptionsCount = savedIds.size;
+
+      const failedFlags: Record<string, boolean> = {};
+      for (const item of batchCaptionPayload) {
+        if (!savedIds.has(item.photoId)) {
+          failedFlags[item.photoId] = true;
+          pendingManualCaptionsCount++;
+        }
+      }
+
+      this.aiSuggestedCaptionPhotoIds.update(map => {
+        const next = { ...map };
+        for (const id of savedIds) {
+          delete next[id];
+        }
+        return { ...next, ...failedFlags };
+      });
+    }
+
+    if (checklistSaved) {
+      this.flashJustSavedIndicator();
     }
 
     const captionsNote =
-      suggestedCaptionsCount > 0
-        ? ` ${suggestedCaptionsCount} ${suggestedCaptionsCount === 1 ? 'legenda sugerida' : 'legendas sugeridas'} para revisão (clique no ✓ de cada foto para salvar).`
-        : '';
+      savedCaptionsCount > 0 && pendingManualCaptionsCount === 0
+        ? ` ${savedCaptionsCount} ${savedCaptionsCount === 1 ? 'legenda salva' : 'legendas salvas'} automaticamente.`
+        : pendingManualCaptionsCount > 0
+          ? ` ${savedCaptionsCount} salvas e ${pendingManualCaptionsCount} pendentes para confirmação manual.`
+          : '';
 
-    this.aiReviewNotice.set(
-      `Sugestões da IA aplicadas no rascunho.${captionsNote} Revise os itens abaixo e clique em "Salvar Ambiente".`
-    );
+    const saveSuffix = checklistSaved
+      ? ' Checklist salvo automaticamente — se editar algo manualmente, clique em "Salvar Ambiente".'
+      : ' Revise os itens abaixo e clique em "Salvar Ambiente".';
+
+    let noticeMessage = `Análise da IA concluída.${captionsNote}${saveSuffix}`;
+    if (analysis.analyzedPhotosCount && analysis.analyzedPhotosCount > 0) {
+      const batches = analysis.batchesProcessed ?? 1;
+      if (batches > 1) {
+        if (analysis.totalPhotosInRoom && analysis.analyzedPhotosCount < analysis.totalPhotosInRoom) {
+          noticeMessage = `Análise concluída para ${analysis.analyzedPhotosCount} de ${analysis.totalPhotosInRoom} fotos (${batches} lotes consolidados).${captionsNote}${saveSuffix}`;
+        } else {
+          noticeMessage = `Todas as ${analysis.analyzedPhotosCount} fotos (${batches} lotes) foram analisadas e consolidadas.${captionsNote}${saveSuffix}`;
+        }
+      } else {
+        noticeMessage = `Análise concluída para ${analysis.analyzedPhotosCount} ${analysis.analyzedPhotosCount === 1 ? 'foto' : 'fotos'}.${captionsNote}${saveSuffix}`;
+      }
+    }
+
+    this.aiReviewNotice.set(noticeMessage);
     this.notificationStore.success(
-      'Sugestões da IA aplicadas para revisão! Confirme as legendas desejadas e clique em Salvar Ambiente.',
+      checklistSaved
+        ? 'Análise da IA aplicada e salva automaticamente! Se fizer edições manuais, clique em Salvar Ambiente.'
+        : 'Sugestões da IA aplicadas! Revise os itens e clique em Salvar Ambiente.',
       'Assistente IA'
     );
   }
@@ -994,14 +1185,17 @@ export class RoomEditorComponent {
 
   protected setItemCondition(localKey: string, condition: InspectionItemCondition): void {
     if (this.readonlyMode()) return;
+    this.draftRevision++;
     this.draftItems.update(items =>
       items.map(item => (item.localKey === localKey ? { ...item, condition } : item))
     );
     this.setDirty(true);
+    void this.autoSaveRoomDraft();
   }
 
   protected onItemCategoryInput(localKey: string, event: Event): void {
     const category = (event.target as HTMLInputElement).value;
+    this.draftRevision++;
     this.draftItems.update(items =>
       items.map(item => (item.localKey === localKey ? { ...item, category } : item))
     );
@@ -1010,6 +1204,7 @@ export class RoomEditorComponent {
 
   protected onItemObservationsInput(localKey: string, event: Event): void {
     const observations = (event.target as HTMLTextAreaElement).value;
+    this.draftRevision++;
     this.draftItems.update(items =>
       items.map(item => (item.localKey === localKey ? { ...item, observations } : item))
     );
@@ -1018,8 +1213,10 @@ export class RoomEditorComponent {
 
   protected removeChecklistItem(localKey: string): void {
     if (this.readonlyMode()) return;
+    this.draftRevision++;
     this.draftItems.update(items => items.filter(item => item.localKey !== localKey));
     this.setDirty(true);
+    void this.autoSaveRoomDraft();
   }
 
   protected startAddCustomItem(): void {
@@ -1040,6 +1237,7 @@ export class RoomEditorComponent {
     const category = this.newCustomCategory().trim();
     if (!category) return;
 
+    this.draftRevision++;
     this.draftItems.update(items => [
       ...items,
       {
@@ -1054,6 +1252,7 @@ export class RoomEditorComponent {
     this.addingCustomItem.set(false);
     this.newCustomCategory.set('');
     this.setDirty(true);
+    void this.autoSaveRoomDraft();
   }
 
   protected async saveRoom(): Promise<void> {
@@ -1061,29 +1260,83 @@ export class RoomEditorComponent {
     const saved = await this.persistRoomDraft(true);
     if (saved) {
       this.aiReviewNotice.set(null);
-      this.justSaved.set(true);
-      if (this.savedTimer) {
-        clearTimeout(this.savedTimer);
-      }
-      this.savedTimer = setTimeout(() => {
-        this.justSaved.set(false);
-      }, 3500);
+      this.flashJustSavedIndicator();
     }
   }
 
-  private async persistRoomDraft(notifySuccess: boolean): Promise<boolean> {
+  private flashJustSavedIndicator(): void {
+    this.justSaved.set(true);
+    if (this.savedTimer) {
+      clearTimeout(this.savedTimer);
+    }
+    this.savedTimer = setTimeout(() => {
+      this.justSaved.set(false);
+    }, 3500);
+  }
+
+  private async autoSaveRoomDraft(): Promise<boolean> {
+    if (this.readonlyMode() || this.destroyed) {
+      return false;
+    }
+
+    if (this.persistInFlight) {
+      this.trailingAutoSavePending = true;
+      return this.persistInFlight;
+    }
+
+    const saved = await this.persistRoomDraft(false, { silentValidation: true });
+    if (saved && !this.destroyed && !this.isDirty()) {
+      this.flashJustSavedIndicator();
+    }
+    return saved;
+  }
+
+  private async persistRoomDraft(
+    notifySuccess: boolean,
+    options?: { silentValidation?: boolean }
+  ): Promise<boolean> {
+    if (this.persistInFlight) {
+      await this.persistInFlight;
+    }
+
+    const run = this.executePersistRoomDraft(notifySuccess, options);
+    this.persistInFlight = run;
+
+    try {
+      return await run;
+    } finally {
+      if (this.persistInFlight === run) {
+        this.persistInFlight = null;
+      }
+
+      if (this.trailingAutoSavePending && !this.destroyed && this.isDirty()) {
+        this.trailingAutoSavePending = false;
+        void this.autoSaveRoomDraft();
+      }
+    }
+  }
+
+  private async executePersistRoomDraft(
+    notifySuccess: boolean,
+    options?: { silentValidation?: boolean }
+  ): Promise<boolean> {
+    const silentValidation = options?.silentValidation ?? false;
     const trimmedName = this.draftName().trim();
     if (!trimmedName) {
-      this.notificationStore.warning('Informe o nome do ambiente antes de salvar.');
+      if (!silentValidation) {
+        this.notificationStore.warning('Informe o nome do ambiente antes de salvar.');
+      }
       return false;
     }
 
     const items = this.draftItems();
     const hasEmptyCategory = items.some(item => !item.category.trim());
     if (hasEmptyCategory) {
-      this.notificationStore.warning(
-        'Preencha ou remova os itens do checklist que estão sem categoria.'
-      );
+      if (!silentValidation) {
+        this.notificationStore.warning(
+          'Preencha ou remova os itens do checklist que estão sem categoria.'
+        );
+      }
       return false;
     }
 
@@ -1097,9 +1350,12 @@ export class RoomEditorComponent {
     }));
 
     const currentRoom = this.room();
+    const targetRoomId = currentRoom.id;
+    const capturedRevision = this.draftRevision;
+
     const updated = await this.inspectionStore.updateRoomAsync(
       this.inspectionId(),
-      currentRoom.id,
+      targetRoomId,
       {
         name: trimmedName,
         sortOrder: currentRoom.sortOrder,
@@ -1113,22 +1369,29 @@ export class RoomEditorComponent {
       return false;
     }
 
-    // Sincroniza IDs definitivos retornados pelo back-end e limpa estado dirty
-    this.draftName.set(updated.name);
-    this.draftQuickNotes.set(updated.inspectorQuickNotes ?? '');
-    this.draftItems.set(
-      [...updated.checklistItems]
-        .sort((a, b) => a.sortOrder - b.sortOrder)
-        .map(item => ({
-          localKey: item.id || `item-${++this.localKeySeq}`,
-          id: item.id,
-          category: item.category,
-          condition: item.condition,
-          observations: item.observations ?? '',
-          isAiSuggested: item.isAiSuggested
-        }))
-    );
-    this.setDirty(false);
+    if (this.destroyed || this.room().id !== targetRoomId) {
+      return true;
+    }
+
+    // Só sobrescreve o rascunho local e limpa dirty se não houve nova edição enquanto salvava
+    if (this.draftRevision === capturedRevision) {
+      this.draftName.set(updated.name);
+      this.draftQuickNotes.set(updated.inspectorQuickNotes ?? '');
+      this.draftItems.set(
+        [...updated.checklistItems]
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map(item => ({
+            localKey: item.id || `item-${++this.localKeySeq}`,
+            id: item.id,
+            category: item.category,
+            condition: item.condition,
+            observations: item.observations ?? '',
+            isAiSuggested: item.isAiSuggested
+          }))
+      );
+      this.setDirty(false);
+    }
+
     return true;
   }
 }

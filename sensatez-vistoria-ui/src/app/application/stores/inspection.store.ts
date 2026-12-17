@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom, forkJoin, map, switchMap } from 'rxjs';
 import {
+  AiRoomAnalysisJobResponse,
   AiRoomAnalysisResponse,
   CreateInspectionRequest,
   CreateInspectionRoomRequest,
@@ -60,7 +61,9 @@ export class InspectionStore {
   private readonly _uploadingPhotos = signal<boolean>(false);
   private readonly _uploadProgressText = signal<string | null>(null);
   private readonly _analyzingRoomId = signal<string | null>(null);
+  private readonly _activeAiJob = signal<AiRoomAnalysisJobResponse | null>(null);
   private readonly _lastAiAnalysis = signal<AiRoomAnalysisResponse | null>(null);
+  private aiAnalysisRunId = 0;
   private readonly _savingOccurrences = signal<boolean>(false);
   private readonly _savingAgreements = signal<boolean>(false);
   private readonly _generatingPdf = signal<boolean>(false);
@@ -84,6 +87,7 @@ export class InspectionStore {
   readonly uploadProgressText = this._uploadProgressText.asReadonly();
   readonly analyzingRoomId = this._analyzingRoomId.asReadonly();
   readonly analyzingAi = computed(() => this._analyzingRoomId() !== null);
+  readonly activeAiJob = this._activeAiJob.asReadonly();
   readonly lastAiAnalysis = this._lastAiAnalysis.asReadonly();
   readonly savingOccurrences = this._savingOccurrences.asReadonly();
   readonly savingAgreements = this._savingAgreements.asReadonly();
@@ -169,8 +173,11 @@ export class InspectionStore {
   }
 
   clearSelectedInspection(): void {
+    this.aiAnalysisRunId++;
     this._selectedInspection.set(null);
     this._lastAiAnalysis.set(null);
+    this._activeAiJob.set(null);
+    this._analyzingRoomId.set(null);
   }
 
   createInspection(
@@ -399,16 +406,11 @@ export class InspectionStore {
     onSuccess?: (analysis: AiRoomAnalysisResponse) => void,
     onError?: () => void
   ): void {
-    this._analyzingRoomId.set(roomId);
-    this.inspectionPort.analyzeRoomWithAi(inspectionId, roomId).subscribe({
-      next: analysis => {
-        this._lastAiAnalysis.set(analysis);
-        this._analyzingRoomId.set(null);
+    void this.analyzeRoomWithAiAsync(inspectionId, roomId).then(analysis => {
+      if (analysis) {
         this.notification.success('Sugestões de IA prontas para revisão.');
         onSuccess?.(analysis);
-      },
-      error: () => {
-        this._analyzingRoomId.set(null);
+      } else {
         onError?.();
       }
     });
@@ -418,18 +420,97 @@ export class InspectionStore {
     inspectionId: string,
     roomId: string
   ): Promise<AiRoomAnalysisResponse | null> {
+    const POLL_INTERVAL_MS = 2000;
+    const MAX_POLL_DURATION_MS = 180000;
+    const MAX_CONSECUTIVE_TRANSIENT_ERRORS = 4;
+
+    const runId = ++this.aiAnalysisRunId;
+    const initialInspectionId = this._selectedInspection()?.id ?? null;
+
     this._analyzingRoomId.set(roomId);
+    this._activeAiJob.set(null);
 
     try {
-      const analysis = await firstValueFrom(
-        this.inspectionPort.analyzeRoomWithAi(inspectionId, roomId)
+      let currentJob = await firstValueFrom(
+        this.inspectionPort.startRoomAiAnalysisJob(inspectionId, roomId)
       );
-      this._lastAiAnalysis.set(analysis);
-      return analysis;
+
+      if (this.isAiAnalysisRunStale(runId, initialInspectionId)) {
+        return null;
+      }
+
+      this._activeAiJob.set(currentJob);
+
+      const initialOutcome = this.resolveTerminalAiJob(currentJob);
+      if (initialOutcome.done) {
+        return initialOutcome.result;
+      }
+
+      const startedAt = Date.now();
+      let consecutiveErrors = 0;
+
+      while (Date.now() - startedAt < MAX_POLL_DURATION_MS) {
+        await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
+
+        if (this.isAiAnalysisRunStale(runId, initialInspectionId)) {
+          return null;
+        }
+
+        try {
+          const job = await firstValueFrom(
+            this.inspectionPort.getRoomAiAnalysisJob(inspectionId, roomId, currentJob.jobId)
+          );
+
+          if (this.isAiAnalysisRunStale(runId, initialInspectionId)) {
+            return null;
+          }
+
+          consecutiveErrors = 0;
+          currentJob = job;
+          this._activeAiJob.set(job);
+
+          const pollOutcome = this.resolveTerminalAiJob(job);
+          if (pollOutcome.done) {
+            return pollOutcome.result;
+          }
+        } catch (err) {
+          if (this.isAiAnalysisRunStale(runId, initialInspectionId)) {
+            return null;
+          }
+
+          const isTransient =
+            err instanceof HttpErrorResponse &&
+            (err.status === 0 || err.status >= 500 || err.status === 429);
+
+          if (isTransient) {
+            consecutiveErrors++;
+            if (consecutiveErrors <= MAX_CONSECUTIVE_TRANSIENT_ERRORS) {
+              continue;
+            }
+          }
+
+          if (!(err instanceof HttpErrorResponse && err.status === 401)) {
+            this.notification.error(
+              'Não foi possível acompanhar o progresso da análise por IA. Tente novamente.',
+              'Análise por IA'
+            );
+          }
+          return null;
+        }
+      }
+
+      this.notification.error(
+        'A análise por IA demorou mais do que o esperado. Tente novamente em instantes.',
+        'Tempo limite excedido'
+      );
+      return null;
     } catch {
       return null;
     } finally {
-      this._analyzingRoomId.set(null);
+      if (this.aiAnalysisRunId === runId) {
+        this._analyzingRoomId.set(null);
+        this._activeAiJob.set(null);
+      }
     }
   }
 
@@ -455,72 +536,98 @@ export class InspectionStore {
 
     const isComplementary = options?.isComplementary ?? !roomId;
     const baseCount = options?.existingPhotoCount ?? this.getCurrentPhotoCount(roomId, isComplementary);
-    const uploaded: InspectionPhotoResponse[] = [];
+    const uploadedByIndex = new Array<InspectionPhotoResponse | null>(files.length).fill(null);
+    const totalFiles = files.length;
+    const cleanRoomName = roomName.trim() || 'Ambiente';
+    const defaultCaption = isComplementary ? 'Registro complementar' : cleanRoomName;
+    const uploadConcurrency = Math.min(3, totalFiles);
 
     this._uploadingPhotos.set(true);
     this._uploading.set(true);
+    this._uploadProgressText.set(
+      totalFiles > 1
+        ? `Enviando fotos... (0 de ${totalFiles})`
+        : 'Comprimindo e enviando foto...'
+    );
 
-    try {
-      for (let index = 0; index < files.length; index++) {
-        const file = files[index];
-        const position = index + 1;
-        this._uploadProgressText.set(
-          files.length > 1
-            ? `Comprimindo e enviando foto ${position} de ${files.length}...`
-            : 'Comprimindo e enviando foto...'
-        );
+    const runBatchUpload = async (): Promise<InspectionPhotoResponse[]> => {
+      let nextIndex = 0;
+      let completedCount = 0;
 
-        try {
-          const compressed = await this.imageCompressor.compress(file);
+      const worker = async (): Promise<void> => {
+        while (true) {
+          const index = nextIndex++;
+          if (index >= totalFiles) {
+            return;
+          }
 
-          const presigned = await firstValueFrom(
-            this.inspectionPort.requestPhotoUploadUrl(inspectionId, {
-              inspectionRoomId: isComplementary ? null : roomId,
-              contentType: compressed.contentType,
-              fileSizeBytes: compressed.fileSizeBytes,
-              isComplementary
-            })
-          );
+          const file = files[index];
+          const sortOrder = baseCount + index + 1;
 
-          // PUT direto para a Presigned URL (R2) sem header Authorization
-          await firstValueFrom(
-            this.inspectionPort.uploadToPresignedUrl(
-              presigned.uploadUrl,
-              compressed.blob,
-              compressed.contentType
-            )
-          );
+          try {
+            const compressed = await this.imageCompressor.compress(file);
 
-          const nextOrder = baseCount + uploaded.length + 1;
-          const cleanRoomName = roomName.trim() || 'Ambiente';
-          const defaultCaption = isComplementary
-            ? 'Registro complementar'
-            : cleanRoomName;
+            const presigned = await firstValueFrom(
+              this.inspectionPort.requestPhotoUploadUrl(inspectionId, {
+                inspectionRoomId: isComplementary ? null : roomId,
+                contentType: compressed.contentType,
+                fileSizeBytes: compressed.fileSizeBytes,
+                isComplementary
+              })
+            );
 
-          const confirmed = await firstValueFrom(
-            this.inspectionPort.confirmPhotoUpload(inspectionId, {
-              inspectionRoomId: isComplementary ? null : roomId,
-              objectKey: presigned.objectKey,
-              localDetail: defaultCaption,
-              contentType: compressed.contentType,
-              fileSizeBytes: compressed.fileSizeBytes,
-              isComplementary,
-              sortOrder: nextOrder
-            })
-          );
+            // PUT direto para a Presigned URL (R2) sem header Authorization
+            await firstValueFrom(
+              this.inspectionPort.uploadToPresignedUrl(
+                presigned.uploadUrl,
+                compressed.blob,
+                compressed.contentType
+              )
+            );
 
-          this.upsertPhotoInDetail(confirmed);
-          uploaded.push(confirmed);
-        } catch (err) {
-          if (!(err instanceof HttpErrorResponse)) {
-            const msg =
-              err instanceof Error && err.message
-                ? err.message
-                : `Não foi possível processar a imagem "${file.name}".`;
-            this.notification.error(msg, 'Falha no envio da foto');
+            const confirmed = await firstValueFrom(
+              this.inspectionPort.confirmPhotoUpload(inspectionId, {
+                inspectionRoomId: isComplementary ? null : roomId,
+                objectKey: presigned.objectKey,
+                localDetail: defaultCaption,
+                contentType: compressed.contentType,
+                fileSizeBytes: compressed.fileSizeBytes,
+                isComplementary,
+                sortOrder
+              })
+            );
+
+            this.upsertPhotoInDetail(confirmed);
+            uploadedByIndex[index] = confirmed;
+          } catch (err) {
+            if (!(err instanceof HttpErrorResponse)) {
+              const msg =
+                err instanceof Error && err.message
+                  ? err.message
+                  : `Não foi possível processar a imagem "${file.name}".`;
+              this.notification.error(msg, 'Falha no envio da foto');
+            }
+          } finally {
+            completedCount++;
+            if (totalFiles > 1) {
+              this._uploadProgressText.set(
+                `Enviando fotos... (${completedCount} de ${totalFiles})`
+              );
+            }
           }
         }
-      }
+      };
+
+      await Promise.all(Array.from({ length: uploadConcurrency }, () => worker()));
+      return uploadedByIndex.filter((item): item is InspectionPhotoResponse => item !== null);
+    };
+
+    try {
+      // Mantém um Web Lock ativo durante o upload para evitar congelamento/throttling da aba em segundo plano.
+      const navLocks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+      const uploaded = navLocks?.request
+        ? await navLocks.request('sensatez-photo-upload', () => runBatchUpload())
+        : await runBatchUpload();
 
       if (uploaded.length > 0) {
         this.notification.success(
@@ -629,6 +736,51 @@ export class InspectionStore {
       return null;
     } finally {
       this._savingPhotoId.set(null);
+      this._saving.set(false);
+    }
+  }
+
+  async updatePhotoCaptionsBatchAsync(
+    inspectionId: string,
+    updates: ReadonlyArray<{ photoId: string; localDetail: string; sortOrder: number }>
+  ): Promise<InspectionPhotoResponse[]> {
+    if (!updates.length) {
+      return [];
+    }
+
+    const concurrency = Math.min(3, updates.length);
+    const saved: InspectionPhotoResponse[] = [];
+    let nextIndex = 0;
+
+    this._saving.set(true);
+
+    try {
+      const worker = async (): Promise<void> => {
+        while (true) {
+          const index = nextIndex++;
+          if (index >= updates.length) {
+            return;
+          }
+
+          const item = updates[index];
+          try {
+            const updated = await firstValueFrom(
+              this.inspectionPort.updatePhoto(inspectionId, item.photoId, {
+                localDetail: item.localDetail,
+                sortOrder: item.sortOrder
+              })
+            );
+            this.upsertPhotoInDetail(updated);
+            saved.push(updated);
+          } catch {
+            // Mantém a legenda pendente na UI para revisão manual caso uma foto falhe
+          }
+        }
+      };
+
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+      return saved;
+    } finally {
       this._saving.set(false);
     }
   }
@@ -823,6 +975,43 @@ export class InspectionStore {
       },
       error: () => this._loading.set(false)
     });
+  }
+
+  private resolveTerminalAiJob(
+    job: AiRoomAnalysisJobResponse
+  ): { done: true; result: AiRoomAnalysisResponse | null } | { done: false } {
+    if (job.status === 'Completed') {
+      if (job.result) {
+        this._lastAiAnalysis.set(job.result);
+        return { done: true, result: job.result };
+      }
+      this.notification.error(
+        'A análise por IA terminou sem sugestões disponíveis.',
+        'Análise por IA'
+      );
+      return { done: true, result: null };
+    }
+
+    if (job.status === 'Failed') {
+      this.notification.error(
+        job.errorMessage ||
+          'O serviço de análise por IA está temporariamente indisponível. Tente novamente em instantes ou preencha manualmente.',
+        'Serviço de IA indisponível'
+      );
+      return { done: true, result: null };
+    }
+
+    return { done: false };
+  }
+
+  private isAiAnalysisRunStale(runId: number, initialInspectionId: string | null): boolean {
+    if (this.aiAnalysisRunId !== runId) {
+      return true;
+    }
+    if (initialInspectionId !== null && this._selectedInspection()?.id !== initialInspectionId) {
+      return true;
+    }
+    return false;
   }
 
   private getCurrentPhotoCount(roomId: string | null, isComplementary: boolean): number {
