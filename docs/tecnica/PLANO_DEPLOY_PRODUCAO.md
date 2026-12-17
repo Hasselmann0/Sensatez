@@ -345,6 +345,10 @@ Além das variáveis base da API, configure no serviço do Render:
 - `Storage__Region`: `auto`
 - `Ai__GeminiApiKey`: Chave da API do Google Gemini (Gemini Vision)
 - `Ai__Model`: Modelo configurado para análise de imagens (ex.: `gemini-3.5-flash-lite`)
+- `Ai__FallbackModels__0`: Modelo reserva automático em caso de sobrecarga `503` (padrão: `gemini-2.5-flash-lite`)
+- `Ai__BatchSize`: Quantidade de fotos por lote enviado ao Gemini (padrão: `6`)
+- `Ai__MaxTotalPhotosPerAnalysis`: Teto máximo de fotos analisadas por ambiente em lotes (padrão: `30`)
+- `Ai__MaxTransientRetries`: Retentativas com backoff exponencial por modelo em erros `503/5xx` (padrão: `2`)
 - `Cors__AllowedOrigins__1`: URL de produção do PWA no Cloudflare Pages (ex.: `https://sensatez-vistoria.pages.dev`)
 
 ### 2. Segundo Projeto no Cloudflare Pages (PWA de Vistorias)
