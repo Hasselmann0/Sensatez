@@ -22,6 +22,7 @@ public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Exception
                 NotFoundException => (StatusCodes.Status404NotFound, "Recurso não encontrado"),
                 BusinessRuleException => (StatusCodes.Status409Conflict, "Regra de negócio violada"),
                 DbUpdateException => (StatusCodes.Status409Conflict, "Conflito de integridade de dados no banco"),
+                ExternalServiceUnavailableException => (StatusCodes.Status503ServiceUnavailable, "Serviço temporariamente indisponível"),
                 _ => (StatusCodes.Status500InternalServerError, "Erro interno")
             };
 

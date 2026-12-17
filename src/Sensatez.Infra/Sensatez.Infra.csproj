@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Sensatez.Application\Sensatez.Application.csproj" />
     <ProjectReference Include="..\Sensatez.Domain\Sensatez.Domain.csproj" />
   </ItemGroup>
