@@ -740,6 +740,51 @@ export class InspectionStore {
     }
   }
 
+  async updatePhotoCaptionsBatchAsync(
+    inspectionId: string,
+    updates: ReadonlyArray<{ photoId: string; localDetail: string; sortOrder: number }>
+  ): Promise<InspectionPhotoResponse[]> {
+    if (!updates.length) {
+      return [];
+    }
+
+    const concurrency = Math.min(3, updates.length);
+    const saved: InspectionPhotoResponse[] = [];
+    let nextIndex = 0;
+
+    this._saving.set(true);
+
+    try {
+      const worker = async (): Promise<void> => {
+        while (true) {
+          const index = nextIndex++;
+          if (index >= updates.length) {
+            return;
+          }
+
+          const item = updates[index];
+          try {
+            const updated = await firstValueFrom(
+              this.inspectionPort.updatePhoto(inspectionId, item.photoId, {
+                localDetail: item.localDetail,
+                sortOrder: item.sortOrder
+              })
+            );
+            this.upsertPhotoInDetail(updated);
+            saved.push(updated);
+          } catch {
+            // Mantém a legenda pendente na UI para revisão manual caso uma foto falhe
+          }
+        }
+      };
+
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+      return saved;
+    } finally {
+      this._saving.set(false);
+    }
+  }
+
   deletePhoto(
     inspectionId: string,
     photoId: string,

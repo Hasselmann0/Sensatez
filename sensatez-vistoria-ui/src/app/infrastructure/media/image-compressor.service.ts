@@ -162,9 +162,18 @@ export class ImageCompressorService {
         this.terminateWorker(new Error('Web Worker de compressão indisponível.'));
       };
 
+      worker.onmessageerror = () => {
+        this.workerDisabled = true;
+        this.terminateWorker(new Error('Erro ao ler resposta do Web Worker de compressão.'));
+      };
+
       this.worker = worker;
       return worker;
     } catch {
+      if (this.workerUrl) {
+        URL.revokeObjectURL(this.workerUrl);
+        this.workerUrl = null;
+      }
       this.workerDisabled = true;
       return null;
     }
@@ -198,14 +207,19 @@ export class ImageCompressorService {
     const id = this.nextJobId++;
     return new Promise<CompressedImageResult>((resolve, reject) => {
       this.pendingJobs.set(id, { resolve, reject });
-      worker.postMessage({
-        id,
-        file,
-        maxDimension,
-        quality,
-        fallbackQuality: FALLBACK_QUALITY,
-        maxTargetBytes: MAX_TARGET_BYTES
-      });
+      try {
+        worker.postMessage({
+          id,
+          file,
+          maxDimension,
+          quality,
+          fallbackQuality: FALLBACK_QUALITY,
+          maxTargetBytes: MAX_TARGET_BYTES
+        });
+      } catch (err) {
+        this.pendingJobs.delete(id);
+        reject(err instanceof Error ? err : new Error('Falha ao enviar imagem para o worker.'));
+      }
     });
   }
 

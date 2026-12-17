@@ -752,6 +752,9 @@ export class RoomEditorComponent {
   private destroyed = false;
   private loadedRoomId: string | null = null;
   private localKeySeq = 0;
+  private draftRevision = 0;
+  private persistInFlight: Promise<boolean> | null = null;
+  private trailingAutoSavePending = false;
   private savedTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
@@ -780,6 +783,8 @@ export class RoomEditorComponent {
   }
 
   private hydrateFromRoom(room: InspectionRoomResponse): void {
+    this.draftRevision++;
+    this.trailingAutoSavePending = false;
     this.draftName.set(room.name);
     this.draftQuickNotes.set(room.inspectorQuickNotes ?? '');
     this.draftItems.set(
@@ -844,12 +849,14 @@ export class RoomEditorComponent {
 
   protected onRoomNameInput(event: Event): void {
     const value = (event.target as HTMLInputElement).value;
+    this.draftRevision++;
     this.draftName.set(value);
     this.setDirty(true);
   }
 
   protected onQuickNotesInput(event: Event): void {
     const value = (event.target as HTMLTextAreaElement).value;
+    this.draftRevision++;
     this.draftQuickNotes.set(value);
     this.setDirty(true);
   }
@@ -883,7 +890,7 @@ export class RoomEditorComponent {
     const currentRoom = this.room();
     const roomName = this.draftName().trim() || currentRoom.name;
 
-    await this.inspectionStore.uploadRoomPhotos(
+    const uploaded = await this.inspectionStore.uploadRoomPhotos(
       this.inspectionId(),
       currentRoom.id,
       roomName,
@@ -893,6 +900,15 @@ export class RoomEditorComponent {
         existingPhotoCount: currentRoom.photos.length
       }
     );
+
+    if (
+      uploaded.length > 0 &&
+      !this.destroyed &&
+      this.room().id === currentRoom.id &&
+      this.isDirty()
+    ) {
+      await this.autoSaveRoomDraft();
+    }
   }
 
   protected formatPhotoNumber(index: number): string {
@@ -1001,10 +1017,11 @@ export class RoomEditorComponent {
       return;
     }
 
-    this.applyAiAnalysis(analysis);
+    await this.applyAiAnalysis(analysis);
   }
 
-  private applyAiAnalysis(analysis: AiRoomAnalysisResponse): void {
+  private async applyAiAnalysis(analysis: AiRoomAnalysisResponse): Promise<void> {
+    const targetRoomId = this.room().id;
     const currentItems = [...this.draftItems()];
     const existingKeys = new Set(currentItems.map(item => this.normalizeText(item.category)));
 
@@ -1036,15 +1053,22 @@ export class RoomEditorComponent {
       }
     }
 
+    this.draftRevision++;
     this.draftItems.set(currentItems);
     this.setDirty(true);
 
-    // Aplica sugestões de legenda apenas no rascunho local (sem PATCH automático antes da revisão humana)
+    // Salva automaticamente o checklist gerado pela IA no banco
+    const checklistSaved = await this.persistRoomDraft(false, { silentValidation: true });
+
+    if (this.destroyed || this.room().id !== targetRoomId) {
+      return;
+    }
+
+    // Identifica legendas sugeridas pela IA para fotos que ainda possuem legenda genérica e salva automaticamente
     const roomPhotos = this.room().photos;
     const currentRoomName = this.draftName().trim() || this.room().name;
-    let suggestedCaptionsCount = 0;
     const pendingCaptionUpdates: Record<string, string> = {};
-    const pendingAiFlags: Record<string, boolean> = {};
+    const batchCaptionPayload: Array<{ photoId: string; localDetail: string; sortOrder: number }> = [];
 
     for (const captionSuggestion of analysis.photoCaptionSuggestions ?? []) {
       const suggested = captionSuggestion.suggestedLocalDetail?.trim();
@@ -1056,38 +1080,83 @@ export class RoomEditorComponent {
       const currentCaption = this.getPhotoCaption(photo);
       if (this.isGenericPhotoCaption(currentCaption, currentRoomName)) {
         pendingCaptionUpdates[photo.id] = suggested;
-        pendingAiFlags[photo.id] = true;
-        suggestedCaptionsCount++;
+        batchCaptionPayload.push({
+          photoId: photo.id,
+          localDetail: suggested,
+          sortOrder: photo.sortOrder
+        });
       }
     }
 
-    if (suggestedCaptionsCount > 0) {
+    let savedCaptionsCount = 0;
+    let pendingManualCaptionsCount = 0;
+
+    if (batchCaptionPayload.length > 0) {
       this.photoCaptions.update(map => ({ ...map, ...pendingCaptionUpdates }));
-      this.aiSuggestedCaptionPhotoIds.update(map => ({ ...map, ...pendingAiFlags }));
+
+      const savedPhotos = await this.inspectionStore.updatePhotoCaptionsBatchAsync(
+        this.inspectionId(),
+        batchCaptionPayload
+      );
+
+      if (this.destroyed || this.room().id !== targetRoomId) {
+        return;
+      }
+
+      const savedIds = new Set(savedPhotos.map(p => p.id));
+      savedCaptionsCount = savedIds.size;
+
+      const failedFlags: Record<string, boolean> = {};
+      for (const item of batchCaptionPayload) {
+        if (!savedIds.has(item.photoId)) {
+          failedFlags[item.photoId] = true;
+          pendingManualCaptionsCount++;
+        }
+      }
+
+      this.aiSuggestedCaptionPhotoIds.update(map => {
+        const next = { ...map };
+        for (const id of savedIds) {
+          delete next[id];
+        }
+        return { ...next, ...failedFlags };
+      });
+    }
+
+    if (checklistSaved) {
+      this.flashJustSavedIndicator();
     }
 
     const captionsNote =
-      suggestedCaptionsCount > 0
-        ? ` ${suggestedCaptionsCount} ${suggestedCaptionsCount === 1 ? 'legenda sugerida' : 'legendas sugeridas'} para revisão (clique no ✓ de cada foto para salvar).`
-        : '';
+      savedCaptionsCount > 0 && pendingManualCaptionsCount === 0
+        ? ` ${savedCaptionsCount} ${savedCaptionsCount === 1 ? 'legenda salva' : 'legendas salvas'} automaticamente.`
+        : pendingManualCaptionsCount > 0
+          ? ` ${savedCaptionsCount} salvas e ${pendingManualCaptionsCount} pendentes para confirmação manual.`
+          : '';
 
-    let noticeMessage = `Sugestões da IA aplicadas no rascunho.${captionsNote} Revise os itens abaixo e clique em "Salvar Ambiente".`;
+    const saveSuffix = checklistSaved
+      ? ' Checklist salvo automaticamente — se editar algo manualmente, clique em "Salvar Ambiente".'
+      : ' Revise os itens abaixo e clique em "Salvar Ambiente".';
+
+    let noticeMessage = `Análise da IA concluída.${captionsNote}${saveSuffix}`;
     if (analysis.analyzedPhotosCount && analysis.analyzedPhotosCount > 0) {
       const batches = analysis.batchesProcessed ?? 1;
       if (batches > 1) {
         if (analysis.totalPhotosInRoom && analysis.analyzedPhotosCount < analysis.totalPhotosInRoom) {
-          noticeMessage = `Análise concluída para ${analysis.analyzedPhotosCount} de ${analysis.totalPhotosInRoom} fotos (${batches} lotes consolidados).${captionsNote} Revise os itens abaixo e clique em "Salvar Ambiente".`;
+          noticeMessage = `Análise concluída para ${analysis.analyzedPhotosCount} de ${analysis.totalPhotosInRoom} fotos (${batches} lotes consolidados).${captionsNote}${saveSuffix}`;
         } else {
-          noticeMessage = `Todas as ${analysis.analyzedPhotosCount} fotos (${batches} lotes) foram analisadas e consolidadas.${captionsNote} Revise os itens abaixo e clique em "Salvar Ambiente".`;
+          noticeMessage = `Todas as ${analysis.analyzedPhotosCount} fotos (${batches} lotes) foram analisadas e consolidadas.${captionsNote}${saveSuffix}`;
         }
       } else {
-        noticeMessage = `Análise concluída para ${analysis.analyzedPhotosCount} ${analysis.analyzedPhotosCount === 1 ? 'foto' : 'fotos'}.${captionsNote} Revise os itens abaixo e clique em "Salvar Ambiente".`;
+        noticeMessage = `Análise concluída para ${analysis.analyzedPhotosCount} ${analysis.analyzedPhotosCount === 1 ? 'foto' : 'fotos'}.${captionsNote}${saveSuffix}`;
       }
     }
 
     this.aiReviewNotice.set(noticeMessage);
     this.notificationStore.success(
-      'Sugestões da IA aplicadas para revisão! Confirme as legendas desejadas e clique em Salvar Ambiente.',
+      checklistSaved
+        ? 'Análise da IA aplicada e salva automaticamente! Se fizer edições manuais, clique em Salvar Ambiente.'
+        : 'Sugestões da IA aplicadas! Revise os itens e clique em Salvar Ambiente.',
       'Assistente IA'
     );
   }
@@ -1116,14 +1185,17 @@ export class RoomEditorComponent {
 
   protected setItemCondition(localKey: string, condition: InspectionItemCondition): void {
     if (this.readonlyMode()) return;
+    this.draftRevision++;
     this.draftItems.update(items =>
       items.map(item => (item.localKey === localKey ? { ...item, condition } : item))
     );
     this.setDirty(true);
+    void this.autoSaveRoomDraft();
   }
 
   protected onItemCategoryInput(localKey: string, event: Event): void {
     const category = (event.target as HTMLInputElement).value;
+    this.draftRevision++;
     this.draftItems.update(items =>
       items.map(item => (item.localKey === localKey ? { ...item, category } : item))
     );
@@ -1132,6 +1204,7 @@ export class RoomEditorComponent {
 
   protected onItemObservationsInput(localKey: string, event: Event): void {
     const observations = (event.target as HTMLTextAreaElement).value;
+    this.draftRevision++;
     this.draftItems.update(items =>
       items.map(item => (item.localKey === localKey ? { ...item, observations } : item))
     );
@@ -1140,8 +1213,10 @@ export class RoomEditorComponent {
 
   protected removeChecklistItem(localKey: string): void {
     if (this.readonlyMode()) return;
+    this.draftRevision++;
     this.draftItems.update(items => items.filter(item => item.localKey !== localKey));
     this.setDirty(true);
+    void this.autoSaveRoomDraft();
   }
 
   protected startAddCustomItem(): void {
@@ -1162,6 +1237,7 @@ export class RoomEditorComponent {
     const category = this.newCustomCategory().trim();
     if (!category) return;
 
+    this.draftRevision++;
     this.draftItems.update(items => [
       ...items,
       {
@@ -1176,6 +1252,7 @@ export class RoomEditorComponent {
     this.addingCustomItem.set(false);
     this.newCustomCategory.set('');
     this.setDirty(true);
+    void this.autoSaveRoomDraft();
   }
 
   protected async saveRoom(): Promise<void> {
@@ -1183,29 +1260,83 @@ export class RoomEditorComponent {
     const saved = await this.persistRoomDraft(true);
     if (saved) {
       this.aiReviewNotice.set(null);
-      this.justSaved.set(true);
-      if (this.savedTimer) {
-        clearTimeout(this.savedTimer);
-      }
-      this.savedTimer = setTimeout(() => {
-        this.justSaved.set(false);
-      }, 3500);
+      this.flashJustSavedIndicator();
     }
   }
 
-  private async persistRoomDraft(notifySuccess: boolean): Promise<boolean> {
+  private flashJustSavedIndicator(): void {
+    this.justSaved.set(true);
+    if (this.savedTimer) {
+      clearTimeout(this.savedTimer);
+    }
+    this.savedTimer = setTimeout(() => {
+      this.justSaved.set(false);
+    }, 3500);
+  }
+
+  private async autoSaveRoomDraft(): Promise<boolean> {
+    if (this.readonlyMode() || this.destroyed) {
+      return false;
+    }
+
+    if (this.persistInFlight) {
+      this.trailingAutoSavePending = true;
+      return this.persistInFlight;
+    }
+
+    const saved = await this.persistRoomDraft(false, { silentValidation: true });
+    if (saved && !this.destroyed && !this.isDirty()) {
+      this.flashJustSavedIndicator();
+    }
+    return saved;
+  }
+
+  private async persistRoomDraft(
+    notifySuccess: boolean,
+    options?: { silentValidation?: boolean }
+  ): Promise<boolean> {
+    if (this.persistInFlight) {
+      await this.persistInFlight;
+    }
+
+    const run = this.executePersistRoomDraft(notifySuccess, options);
+    this.persistInFlight = run;
+
+    try {
+      return await run;
+    } finally {
+      if (this.persistInFlight === run) {
+        this.persistInFlight = null;
+      }
+
+      if (this.trailingAutoSavePending && !this.destroyed && this.isDirty()) {
+        this.trailingAutoSavePending = false;
+        void this.autoSaveRoomDraft();
+      }
+    }
+  }
+
+  private async executePersistRoomDraft(
+    notifySuccess: boolean,
+    options?: { silentValidation?: boolean }
+  ): Promise<boolean> {
+    const silentValidation = options?.silentValidation ?? false;
     const trimmedName = this.draftName().trim();
     if (!trimmedName) {
-      this.notificationStore.warning('Informe o nome do ambiente antes de salvar.');
+      if (!silentValidation) {
+        this.notificationStore.warning('Informe o nome do ambiente antes de salvar.');
+      }
       return false;
     }
 
     const items = this.draftItems();
     const hasEmptyCategory = items.some(item => !item.category.trim());
     if (hasEmptyCategory) {
-      this.notificationStore.warning(
-        'Preencha ou remova os itens do checklist que estão sem categoria.'
-      );
+      if (!silentValidation) {
+        this.notificationStore.warning(
+          'Preencha ou remova os itens do checklist que estão sem categoria.'
+        );
+      }
       return false;
     }
 
@@ -1219,9 +1350,12 @@ export class RoomEditorComponent {
     }));
 
     const currentRoom = this.room();
+    const targetRoomId = currentRoom.id;
+    const capturedRevision = this.draftRevision;
+
     const updated = await this.inspectionStore.updateRoomAsync(
       this.inspectionId(),
-      currentRoom.id,
+      targetRoomId,
       {
         name: trimmedName,
         sortOrder: currentRoom.sortOrder,
@@ -1235,22 +1369,29 @@ export class RoomEditorComponent {
       return false;
     }
 
-    // Sincroniza IDs definitivos retornados pelo back-end e limpa estado dirty
-    this.draftName.set(updated.name);
-    this.draftQuickNotes.set(updated.inspectorQuickNotes ?? '');
-    this.draftItems.set(
-      [...updated.checklistItems]
-        .sort((a, b) => a.sortOrder - b.sortOrder)
-        .map(item => ({
-          localKey: item.id || `item-${++this.localKeySeq}`,
-          id: item.id,
-          category: item.category,
-          condition: item.condition,
-          observations: item.observations ?? '',
-          isAiSuggested: item.isAiSuggested
-        }))
-    );
-    this.setDirty(false);
+    if (this.destroyed || this.room().id !== targetRoomId) {
+      return true;
+    }
+
+    // Só sobrescreve o rascunho local e limpa dirty se não houve nova edição enquanto salvava
+    if (this.draftRevision === capturedRevision) {
+      this.draftName.set(updated.name);
+      this.draftQuickNotes.set(updated.inspectorQuickNotes ?? '');
+      this.draftItems.set(
+        [...updated.checklistItems]
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map(item => ({
+            localKey: item.id || `item-${++this.localKeySeq}`,
+            id: item.id,
+            category: item.category,
+            condition: item.condition,
+            observations: item.observations ?? '',
+            isAiSuggested: item.isAiSuggested
+          }))
+      );
+      this.setDirty(false);
+    }
+
     return true;
   }
 }
