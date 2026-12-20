@@ -69,6 +69,7 @@ public class InspectionRepository(SensatezDbContext context) : IInspectionReposi
             .Include(i => i.LeaseContract)
                 .ThenInclude(c => c!.ContractTenants)
                     .ThenInclude(ct => ct.Tenant)
+            .Include(i => i.Tenant)
             .Include(i => i.Rooms)
                 .ThenInclude(r => r.ChecklistItems)
             .Include(i => i.Rooms)

@@ -7,6 +7,7 @@ public class Inspection
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid PropertyId { get; set; }
     public Guid? LeaseContractId { get; set; }
+    public Guid? TenantId { get; set; }
     public Guid InspectorUserId { get; set; }
     public InspectionType Type { get; set; } = InspectionType.Entry;
     public InspectionStatus Status { get; set; } = InspectionStatus.Draft;
@@ -26,6 +27,7 @@ public class Inspection
 
     public Property Property { get; set; } = null!;
     public LeaseContract? LeaseContract { get; set; }
+    public Tenant? Tenant { get; set; }
     public User InspectorUser { get; set; } = null!;
     public ICollection<InspectionRoom> Rooms { get; set; } = [];
     public ICollection<InspectionPhoto> Photos { get; set; } = [];

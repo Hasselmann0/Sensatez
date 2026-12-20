@@ -15,6 +15,7 @@ import {
   InspectionPropertyOption,
   InspectionRoomResponse,
   InspectionSummaryResponse,
+  InspectionTenantOption,
   PresignedUrlResponse,
   RequestPdfUploadUrlRequest,
   RequestPhotoUploadUrlRequest,
@@ -74,6 +75,11 @@ export abstract class InspectionPort {
     file: Blob,
     contentType: string
   ): Observable<void>;
+  abstract uploadToPresignedUrlWithProgress(
+    uploadUrl: string,
+    file: Blob,
+    contentType: string
+  ): Observable<number>;
   abstract confirmPhotoUpload(
     inspectionId: string,
     request: ConfirmPhotoUploadRequest
@@ -111,4 +117,8 @@ export abstract class InspectionPort {
     propertyId?: string;
     tenantId?: string;
   }): Observable<InspectionContractOption[]>;
+  abstract getTenants(params?: {
+    search?: string;
+    onlyActive?: boolean;
+  }): Observable<InspectionTenantOption[]>;
 }

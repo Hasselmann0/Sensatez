@@ -61,6 +61,7 @@ public class InspectionConfiguration : IEntityTypeConfiguration<Inspection>
 
         builder.HasIndex(x => x.PropertyId);
         builder.HasIndex(x => x.LeaseContractId);
+        builder.HasIndex(x => x.TenantId);
         builder.HasIndex(x => x.Status);
 
         builder.HasOne(x => x.Property)
@@ -71,6 +72,11 @@ public class InspectionConfiguration : IEntityTypeConfiguration<Inspection>
         builder.HasOne(x => x.LeaseContract)
             .WithMany()
             .HasForeignKey(x => x.LeaseContractId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(x => x.Tenant)
+            .WithMany()
+            .HasForeignKey(x => x.TenantId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(x => x.InspectorUser)

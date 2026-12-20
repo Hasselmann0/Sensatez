@@ -200,16 +200,18 @@ const FALLBACK_ROOM_TEMPLATES: ReadonlyArray<RoomTemplateResponse> = [
             }
           </div>
 
-          <a
-            [routerLink]="['/vistorias', inspectionId(), 'capa']"
-            class="min-h-[38px] px-3 rounded-[9px] bg-[var(--dark-card)] border border-[var(--dark-border)] hover:border-[var(--brand-gold)] font-body text-[12px] font-semibold text-[var(--dark-text)] flex items-center gap-1.5 shrink-0 active:scale-95 transition"
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--brand-gold)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-            </svg>
-            <span>Editar Capa</span>
-          </a>
+          @if (isDraft()) {
+            <a
+              [routerLink]="['/vistorias', inspectionId(), 'capa']"
+              class="min-h-[38px] px-3 rounded-[9px] bg-[var(--dark-card)] border border-[var(--dark-border)] hover:border-[var(--brand-gold)] font-body text-[12px] font-semibold text-[var(--dark-text)] flex items-center gap-1.5 shrink-0 active:scale-95 transition"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--brand-gold)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+              </svg>
+              <span>Editar Capa</span>
+            </a>
+          }
         </div>
 
         <!-- Navegação por Abas / Etapas no Topo -->
@@ -577,6 +579,9 @@ export class InspectionWorkspacePage implements OnInit {
   );
   protected readonly extrasCount = computed(
     () => this.inspection()?.complementaryPhotos.length ?? 0
+  );
+  protected readonly isDraft = computed(
+    () => this.inspection()?.status === InspectionStatus.Draft
   );
   protected readonly isCancelled = computed(
     () => this.inspection()?.status === InspectionStatus.Cancelled

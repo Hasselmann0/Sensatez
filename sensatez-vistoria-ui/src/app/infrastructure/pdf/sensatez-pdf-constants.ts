@@ -90,3 +90,18 @@ export const PT_BR_MONTHS: ReadonlyArray<string> = [
   'novembro',
   'dezembro'
 ];
+
+export const PROPERTY_TYPE_LABELS: Readonly<Record<string, string>> = {
+  house: 'Casa',
+  '1': 'Casa',
+  apartment: 'Apartamento',
+  '2': 'Apartamento',
+  commercialroom: 'Sala Comercial',
+  '3': 'Sala Comercial',
+  warehouse: 'Galpão / Barracão',
+  '4': 'Galpão / Barracão',
+  land: 'Terreno',
+  '5': 'Terreno',
+  other: 'Outro',
+  '6': 'Outro'
+};

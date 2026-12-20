@@ -6,7 +6,8 @@ import type {
   ContentTable,
   CustomTableLayout,
   TableCell,
-  TDocumentDefinitions
+  TDocumentDefinitions,
+  TFontDictionary
 } from 'pdfmake/interfaces';
 import type { TCreatedPdf } from 'pdfmake/build/pdfmake';
 import {
@@ -34,6 +35,7 @@ import {
   GOLD,
   MUTED,
   OBJECTIVE_PARAGRAPHS,
+  PROPERTY_TYPE_LABELS,
   PT_BR_MONTHS,
   TEXT
 } from './sensatez-pdf-constants';
@@ -41,22 +43,41 @@ import {
 export type InspectionDetail = InspectionDetailResponse;
 
 type VfsMap = Record<string, string>;
+type PrimaryPdfFont = 'Arimo' | 'Roboto';
 
 interface PdfMakeApi {
   createPdf: (
     documentDefinitions: TDocumentDefinitions,
     tableLayouts?: Record<string, CustomTableLayout>,
-    fonts?: Record<string, unknown>,
+    fonts?: TFontDictionary,
     vfs?: VfsMap
   ) => TCreatedPdf;
   addVirtualFileSystem?: (vfs: VfsMap) => void;
+  addFonts?: (fonts: TFontDictionary) => void;
   vfs?: VfsMap;
+  fonts?: TFontDictionary;
 }
 
 interface PdfMakeRuntime {
   pdfMake: PdfMakeApi;
   vfs: VfsMap;
+  fonts: TFontDictionary;
+  primaryFont: PrimaryPdfFont;
 }
+
+const ARIMO_FONT_FILES = {
+  normal: 'Arimo-Regular.ttf',
+  bold: 'Arimo-Bold.ttf',
+  italics: 'Arimo-Italic.ttf',
+  bolditalics: 'Arimo-BoldItalic.ttf'
+} as const;
+
+const ROBOTO_FONT_FILES = {
+  normal: 'Roboto-Regular.ttf',
+  bold: 'Roboto-Medium.ttf',
+  italics: 'Roboto-Italic.ttf',
+  bolditalics: 'Roboto-MediumItalic.ttf'
+} as const;
 
 const IMAGE_FETCH_CONCURRENCY = 4;
 const IMAGE_FETCH_TIMEOUT_MS = 15_000;
@@ -116,14 +137,18 @@ export class SensatezPdfGeneratorService {
   async generateBlob(inspection: InspectionDetail): Promise<Blob> {
     const runtime = await this.loadPdfMakeRuntime();
     const photoDataUrls = await this.prefetchInspectionPhotos(inspection);
-    const docDefinition = this.buildDocumentDefinition(inspection, photoDataUrls);
+    const docDefinition = this.buildDocumentDefinition(
+      inspection,
+      photoDataUrls,
+      runtime.primaryFont
+    );
 
     return new Promise<Blob>((resolve, reject) => {
       try {
         const pdfDoc = runtime.pdfMake.createPdf(
           docDefinition,
           undefined,
-          undefined,
+          runtime.fonts,
           runtime.vfs
         );
         pdfDoc.getBlob(blob => resolve(blob));
@@ -177,9 +202,10 @@ export class SensatezPdfGeneratorService {
   }
 
   private async resolvePdfMakeRuntime(): Promise<PdfMakeRuntime> {
-    const [pdfMakeModuleRaw, vfsModuleRaw] = await Promise.all([
+    const [pdfMakeModuleRaw, vfsModuleRaw, arimoVfs] = await Promise.all([
       import('pdfmake/build/pdfmake'),
-      import('pdfmake/build/vfs_fonts')
+      import('pdfmake/build/vfs_fonts'),
+      this.loadArimoFontVfs()
     ]);
 
     const pdfMakeRecord = pdfMakeModuleRaw as unknown as Record<string, unknown>;
@@ -189,10 +215,17 @@ export class SensatezPdfGeneratorService {
       throw new Error('Não foi possível inicializar o motor pdfmake.');
     }
 
-    const vfs = this.extractVfsMap(vfsModuleRaw);
-    if (!vfs) {
+    const baseVfs = this.extractVfsMap(vfsModuleRaw);
+    if (!baseVfs) {
       throw new Error('Não foi possível carregar as fontes embutidas (vfs_fonts) do pdfmake.');
     }
+
+    const vfs: VfsMap = arimoVfs ? { ...baseVfs, ...arimoVfs } : { ...baseVfs };
+    const primaryFont: PrimaryPdfFont = arimoVfs ? 'Arimo' : 'Roboto';
+    const fonts: TFontDictionary = {
+      Arimo: { ...ARIMO_FONT_FILES },
+      Roboto: { ...ROBOTO_FONT_FILES }
+    };
 
     if (typeof pdfMakeCandidate.addVirtualFileSystem === 'function') {
       pdfMakeCandidate.addVirtualFileSystem(vfs);
@@ -204,7 +237,56 @@ export class SensatezPdfGeneratorService {
       }
     }
 
-    return { pdfMake: pdfMakeCandidate, vfs };
+    if (typeof pdfMakeCandidate.addFonts === 'function') {
+      pdfMakeCandidate.addFonts(fonts);
+    } else {
+      try {
+        pdfMakeCandidate.fonts = fonts;
+      } catch {
+        // Namespace ESM congelado — o dicionário de fontes ainda é passado no 3º argumento de createPdf.
+      }
+    }
+
+    return { pdfMake: pdfMakeCandidate, vfs, fonts, primaryFont };
+  }
+
+  private async loadArimoFontVfs(): Promise<VfsMap | null> {
+    try {
+      const fontFileNames = Object.values(ARIMO_FONT_FILES);
+      const entries = await Promise.all(
+        fontFileNames.map(async fileName => {
+          const response = await fetch(`/fonts/${fileName}`, {
+            method: 'GET',
+            credentials: 'same-origin'
+          });
+          if (!response.ok) {
+            throw new Error(`Falha ao carregar fonte ${fileName}`);
+          }
+          const buffer = await response.arrayBuffer();
+          if (buffer.byteLength === 0) {
+            throw new Error(`Fonte ${fileName} vazia`);
+          }
+          return [fileName, this.arrayBufferToBase64(buffer)] as const;
+        })
+      );
+
+      return Object.fromEntries(entries);
+    } catch {
+      return null;
+    }
+  }
+
+  private arrayBufferToBase64(buffer: ArrayBuffer): string {
+    const bytes = new Uint8Array(buffer);
+    const chunkSize = 8192;
+    const chunks: string[] = [];
+
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      const slice = bytes.subarray(i, i + chunkSize);
+      chunks.push(String.fromCharCode(...slice));
+    }
+
+    return btoa(chunks.join(''));
   }
 
   private extractVfsMap(vfsModuleRaw: unknown): VfsMap | null {
@@ -407,14 +489,15 @@ export class SensatezPdfGeneratorService {
 
   private buildDocumentDefinition(
     inspection: InspectionDetail,
-    photoDataUrls: Map<string, string | null>
+    photoDataUrls: Map<string, string | null>,
+    primaryFont: PrimaryPdfFont
   ): TDocumentDefinitions {
     const propCode = this.safeText(inspection.propertySnapshot?.code);
     const titleSuffix = propCode ? ` - ${propCode}` : '';
 
     return {
       pageSize: 'A4',
-      pageMargins: [36, 62, 36, 48],
+      pageMargins: [36, 66, 36, 50],
       info: {
         title: `${DOCUMENT_TITLE}${titleSuffix}`,
         author: COMPANY_NAME,
@@ -422,8 +505,8 @@ export class SensatezPdfGeneratorService {
         creator: COMPANY_NAME
       },
       defaultStyle: {
-        font: 'Roboto',
-        fontSize: 9,
+        font: primaryFont,
+        fontSize: 11,
         color: TEXT,
         lineHeight: 1.25
       },
@@ -460,7 +543,7 @@ export class SensatezPdfGeneratorService {
         {
           text: COMPANY_SUBTITLE,
           color: MUTED,
-          fontSize: 8,
+          fontSize: 9,
           alignment: 'center',
           margin: [0, 2, 0, 5]
         },
@@ -477,18 +560,18 @@ export class SensatezPdfGeneratorService {
         {
           margin: [0, 5, 0, 0],
           columns: [
-            { width: 58, text: '' },
+            { width: 68, text: '' },
             {
               width: '*',
               text: COMPANY_FOOTER,
-              fontSize: 7.5,
+              fontSize: 8.5,
               color: MUTED,
               alignment: 'center'
             },
             {
-              width: 58,
+              width: 68,
               text: `Página ${currentPage} de ${pageCount}`,
-              fontSize: 7.5,
+              fontSize: 8.5,
               color: MUTED,
               alignment: 'right'
             }
@@ -502,7 +585,7 @@ export class SensatezPdfGeneratorService {
     return [
       {
         text: DOCUMENT_TITLE,
-        fontSize: 13.5,
+        fontSize: 14.5,
         bold: true,
         color: TEXT,
         alignment: 'center',
@@ -510,7 +593,7 @@ export class SensatezPdfGeneratorService {
       },
       {
         text: DOCUMENT_SUBTITLE,
-        fontSize: 9,
+        fontSize: 10.5,
         italics: true,
         color: MUTED,
         alignment: 'center',
@@ -518,7 +601,7 @@ export class SensatezPdfGeneratorService {
       },
       {
         text: DOCUMENT_TAGLINE,
-        fontSize: 10,
+        fontSize: 11,
         bold: true,
         color: GOLD,
         alignment: 'center',
@@ -552,7 +635,7 @@ export class SensatezPdfGeneratorService {
     const table: ContentTable = {
       margin: [0, 4, 0, 12],
       table: {
-        widths: [165, '*'],
+        widths: [175, '*'],
         dontBreakRows: true,
         body: [
           [this.buildLabelCell('Tipo de vistoria'), typeInline],
@@ -602,7 +685,7 @@ export class SensatezPdfGeneratorService {
     const addressLine2 = `Bairro: ${neighborhood}   |   CEP: ${zipCode}`;
     const addressLine3 = `Cidade/UF: ${city}/${state}${propertyCode ? `   |   Cód.: ${propertyCode}` : ''}`;
 
-    const propertyType = this.safeText(snap?.propertyType, '—');
+    const propertyType = this.translatePropertyType(snap?.propertyType);
     const areaFormatted =
       typeof inspection.approximateAreaSqm === 'number' &&
       Number.isFinite(inspection.approximateAreaSqm)
@@ -652,7 +735,7 @@ export class SensatezPdfGeneratorService {
     const table: ContentTable = {
       margin: [0, 4, 0, 12],
       table: {
-        widths: [165, '*'],
+        widths: [175, '*'],
         dontBreakRows: true,
         body: [
           [this.buildLabelCell('Locador(a) / CPF ou CNPJ'), ownerLine],
@@ -686,7 +769,7 @@ export class SensatezPdfGeneratorService {
     const paragraphs: Content[] = OBJECTIVE_PARAGRAPHS.map((paragraph, idx) => ({
       text: paragraph,
       alignment: 'justify',
-      fontSize: 8.8,
+      fontSize: 11,
       lineHeight: 1.3,
       margin: [0, idx === 0 ? 4 : 3, 0, idx === OBJECTIVE_PARAGRAPHS.length - 1 ? 12 : 2]
     }));
@@ -701,13 +784,13 @@ export class SensatezPdfGeneratorService {
   private buildSection4(): Content[] {
     const body: TableCell[][] = EVALUATION_CRITERIA.map(criterion => [
       this.buildLabelCell(criterion.label),
-      { text: criterion.description, fontSize: 8.8, alignment: 'justify' }
+      { text: criterion.description, fontSize: 11, alignment: 'justify' }
     ]);
 
     const table: ContentTable = {
       margin: [0, 4, 0, 14],
       table: {
-        widths: [115, '*'],
+        widths: [125, '*'],
         dontBreakRows: true,
         body
       },
@@ -760,7 +843,7 @@ export class SensatezPdfGeneratorService {
         text: roomTitle,
         color: GOLD,
         bold: true,
-        fontSize: 10.5,
+        fontSize: 12,
         margin: [0, roomIndex === 0 ? 6 : 10, 0, 4]
       }
     ];
@@ -787,8 +870,8 @@ export class SensatezPdfGeneratorService {
               },
               {
                 text: [
-                  { text: 'Observações: ', bold: true, color: MUTED, fontSize: 8.5 },
-                  { text: observations, color: TEXT, fontSize: 8.5 }
+                  { text: 'Observações: ', bold: true, color: MUTED, fontSize: 11 },
+                  { text: observations, color: TEXT, fontSize: 11 }
                 ]
               }
             ]
@@ -810,7 +893,7 @@ export class SensatezPdfGeneratorService {
         text: 'Nenhum item de checklist registrado neste ambiente.',
         italics: true,
         color: MUTED,
-        fontSize: 8.5,
+        fontSize: 11,
         margin: [0, 0, 0, 6]
       });
     }
@@ -888,7 +971,7 @@ export class SensatezPdfGeneratorService {
       alignment: 'center',
       italics: true,
       color: MUTED,
-      fontSize: 8.5,
+      fontSize: 9.5,
       margin: [0, 56, 0, 56],
       fillColor: '#FAFAFA'
     };
@@ -899,8 +982,8 @@ export class SensatezPdfGeneratorService {
     return {
       fillColor: CELL_SHADE,
       text: [
-        { text: `Foto ${photoNumber} – Local/detalhe: `, bold: true, fontSize: 8, color: TEXT },
-        { text: cleanedDetail, fontSize: 8, color: TEXT }
+        { text: `Foto ${photoNumber} – Local/detalhe: `, bold: true, fontSize: 9.5, color: TEXT },
+        { text: cleanedDetail, fontSize: 9.5, color: TEXT }
       ]
     };
   }
@@ -938,14 +1021,14 @@ export class SensatezPdfGeneratorService {
 
       if (occ) {
         dataRows.push([
-          { text: itemIndex, alignment: 'center', fontSize: 8.5 },
-          { text: this.safeText(occ.location, '—'), fontSize: 8.5 },
-          { text: this.safeText(occ.description, '—'), fontSize: 8.5 },
-          { text: this.safeText(occ.actionPlan, '—'), fontSize: 8.5 }
+          { text: itemIndex, alignment: 'center', fontSize: 10 },
+          { text: this.safeText(occ.location, '—'), fontSize: 10 },
+          { text: this.safeText(occ.description, '—'), fontSize: 10 },
+          { text: this.safeText(occ.actionPlan, '—'), fontSize: 10 }
         ]);
       } else {
         dataRows.push([
-          { text: itemIndex, alignment: 'center', color: MUTED, fontSize: 8.5, margin: [0, 4, 0, 4] },
+          { text: itemIndex, alignment: 'center', color: MUTED, fontSize: 10, margin: [0, 4, 0, 4] },
           { text: ' ', margin: [0, 4, 0, 4] },
           { text: ' ', margin: [0, 4, 0, 4] },
           { text: ' ', margin: [0, 4, 0, 4] }
@@ -957,7 +1040,7 @@ export class SensatezPdfGeneratorService {
       margin: [0, 4, 0, 14],
       table: {
         headerRows: 1,
-        widths: [28, 110, '*', 145],
+        widths: [32, 110, '*', 145],
         dontBreakRows: true,
         body: [headerRow, ...dataRows]
       },
@@ -991,7 +1074,7 @@ export class SensatezPdfGeneratorService {
         text: 'Nenhuma fotografia complementar registrada.',
         italics: true,
         color: MUTED,
-        fontSize: 8.8,
+        fontSize: 11,
         margin: [0, 4, 0, 14]
       });
       return content;
@@ -1018,7 +1101,7 @@ export class SensatezPdfGeneratorService {
             [
               {
                 text: notes,
-                fontSize: 8.8,
+                fontSize: 11,
                 lineHeight: 1.35,
                 alignment: 'justify',
                 margin: [2, 2, 2, 2]
@@ -1063,7 +1146,7 @@ export class SensatezPdfGeneratorService {
     const paragraphs: Content[] = DECLARATION_PARAGRAPHS.map((paragraph, idx) => ({
       text: paragraph,
       alignment: 'justify',
-      fontSize: 8.8,
+      fontSize: 11,
       lineHeight: 1.3,
       margin: [0, idx === 0 ? 4 : 3, 0, 3]
     }));
@@ -1071,7 +1154,7 @@ export class SensatezPdfGeneratorService {
     const fullDateLine: Content = {
       text: `${COMPANY_CITY_UF}, ${this.formatDateLongPtBr(inspection.inspectionDate)}.`,
       bold: true,
-      fontSize: 9,
+      fontSize: 11,
       alignment: 'right',
       margin: [0, 8, 0, 12]
     };
@@ -1132,9 +1215,9 @@ export class SensatezPdfGeneratorService {
           ],
           margin: [0, 0, 0, 4]
         },
-        { text: role, bold: true, fontSize: 8.2, color: GOLD, alignment: 'center' },
-        { text: primaryLine, fontSize: 8, color: TEXT, alignment: 'center', margin: [0, 1, 0, 0] },
-        { text: secondaryLine, fontSize: 7.5, color: MUTED, alignment: 'center', margin: [0, 1, 0, 0] }
+        { text: role, bold: true, fontSize: 9.5, color: GOLD, alignment: 'center' },
+        { text: primaryLine, fontSize: 9, color: TEXT, alignment: 'center', margin: [0, 1, 0, 0] },
+        { text: secondaryLine, fontSize: 8.5, color: MUTED, alignment: 'center', margin: [0, 1, 0, 0] }
       ]
     };
   }
@@ -1151,7 +1234,7 @@ export class SensatezPdfGeneratorService {
           text: title,
           color: GOLD,
           bold: true,
-          fontSize: 10.5,
+          fontSize: 12,
           margin: [0, 0, 0, 2]
         },
         this.buildHorizontalRule(GOLD, 0.7)
@@ -1181,7 +1264,7 @@ export class SensatezPdfGeneratorService {
       bold: true,
       fillColor: CELL_SHADE,
       color: TEXT,
-      fontSize: 8.8
+      fontSize: 11
     };
   }
 
@@ -1194,7 +1277,7 @@ export class SensatezPdfGeneratorService {
       bold: true,
       fillColor: GOLD,
       color: '#FFFFFF',
-      fontSize: 8.5,
+      fontSize: 10,
       alignment
     };
   }
@@ -1217,6 +1300,22 @@ export class SensatezPdfGeneratorService {
   private getConditionLabel(condition: InspectionItemCondition): string {
     const meta = INSPECTION_ITEM_CONDITION_META[condition];
     return meta ? meta.label : 'Não informado';
+  }
+
+  private translatePropertyType(raw: unknown): string {
+    const sanitized = this.safeText(raw);
+    if (!sanitized) {
+      return '—';
+    }
+    const normalized = sanitized.toLowerCase();
+    const compact = normalized.replace(/[\s_-]+/g, '');
+    if (Object.hasOwn(PROPERTY_TYPE_LABELS, normalized)) {
+      return PROPERTY_TYPE_LABELS[normalized];
+    }
+    if (Object.hasOwn(PROPERTY_TYPE_LABELS, compact)) {
+      return PROPERTY_TYPE_LABELS[compact];
+    }
+    return sanitized;
   }
 
   private stripLeadingSectionNumber(name: string): string {
