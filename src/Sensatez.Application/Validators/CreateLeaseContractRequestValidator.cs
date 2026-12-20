@@ -1,5 +1,6 @@
 using FluentValidation;
 using Sensatez.Application.DTOs.Requests;
+using Sensatez.Application.Services;
 
 namespace Sensatez.Application.Validators;
 
@@ -22,13 +23,19 @@ public class CreateLeaseContractRequestValidator : AbstractValidator<CreateLease
                 .WithMessage("Não é permitido informar o mesmo inquilino mais de uma vez no contrato.")
             .OverridePropertyName("TenantIds");
 
+        var minDate = new DateOnly(1900, 1, 1);
+        var maxDate = new DateOnly(2100, 12, 31);
+
+        RuleFor(x => x.StartDate)
+            .InclusiveBetween(minDate, maxDate)
+            .WithMessage("A data de início deve estar entre 1900 e 2100.");
+
         RuleFor(x => x.EndDate)
+            .Cascade(CascadeMode.Stop)
+            .InclusiveBetween(minDate, maxDate)
+            .WithMessage("A data de término deve estar entre 1900 e 2100.")
             .GreaterThan(x => x.StartDate).WithMessage("A data de término deve ser posterior à data de início do contrato.")
-            .Must((req, endDate) =>
-            {
-                var months = ((endDate.Year - req.StartDate.Year) * 12) + endDate.Month - req.StartDate.Month + 1;
-                return months is >= 1 and <= 120;
-            })
+            .Must((req, endDate) => RentCalculator.CalculateInstallmentCount(req.StartDate, endDate) is >= 1 and <= 120)
             .WithMessage("A duração do contrato deve ser entre 1 e 120 meses.");
 
         RuleFor(x => x.DueDay)

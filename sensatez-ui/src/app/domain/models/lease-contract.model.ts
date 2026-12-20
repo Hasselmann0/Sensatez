@@ -27,6 +27,7 @@ export interface CreateLeaseContractRequest {
   monthlyInterestPercentage: number;
   readjustmentIndex: ReadjustmentIndex;
   notes?: string | null;
+  onlyGenerateFromCurrentMonth?: boolean;
 }
 
 export interface TerminateContractRequest {

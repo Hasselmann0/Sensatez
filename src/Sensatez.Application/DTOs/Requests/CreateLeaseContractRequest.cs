@@ -15,7 +15,8 @@ public record CreateLeaseContractRequest(
     decimal MonthlyInterestPercentage = 1.00m,
     ReadjustmentIndex ReadjustmentIndex = ReadjustmentIndex.IGPM,
     string? Notes = null,
-    IReadOnlyList<Guid>? TenantIds = null)
+    IReadOnlyList<Guid>? TenantIds = null,
+    bool OnlyGenerateFromCurrentMonth = false)
 {
     public IReadOnlyList<Guid> ResolveTenantIds()
     {

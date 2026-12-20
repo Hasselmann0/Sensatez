@@ -44,13 +44,25 @@ public class LeaseContractService(
 
         var contract = request.ToEntity(tenantIds);
 
-        // Gerar parcelas mensais (RentCharge) do StartDate ao EndDate
-        var currentMonth = new DateOnly(request.StartDate.Year, request.StartDate.Month, 1);
-        var endMonth = new DateOnly(request.EndDate.Year, request.EndDate.Month, 1);
-
-        while (currentMonth <= endMonth)
+        // Gerar parcelas mensais (RentCharge) no regime pós-pago (mês seguinte ao início)
+        DateOnly? minReferenceMonth = null;
+        if (request.OnlyGenerateFromCurrentMonth)
         {
-            var dueDate = RentCalculator.CalculateDueDate(currentMonth.Year, currentMonth.Month, request.DueDay);
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            minReferenceMonth = new DateOnly(today.Year, today.Month, 1);
+        }
+
+        var installmentMonths = RentCalculator.GenerateInstallmentMonths(
+            request.StartDate,
+            request.EndDate,
+            minReferenceMonth);
+
+        if (request.OnlyGenerateFromCurrentMonth && installmentMonths.Count == 0)
+            throw new BusinessRuleException("Nenhuma parcela restante a partir do mês atual para a vigência informada. Ajuste a data de término ou desmarque a opção de parcelas em dia.");
+
+        foreach (var refMonth in installmentMonths)
+        {
+            var dueDate = RentCalculator.CalculateDueDate(refMonth.Year, refMonth.Month, request.DueDay);
             var (totalAmount, commissionAmount, netOwnerAmount) = RentCalculator.CalculateSplit(
                 request.RentAmount,
                 0m,
@@ -61,8 +73,8 @@ public class LeaseContractService(
             contract.Charges.Add(new RentCharge
             {
                 LeaseContractId = contract.Id,
-                ReferenceYear = currentMonth.Year,
-                ReferenceMonth = currentMonth.Month,
+                ReferenceYear = refMonth.Year,
+                ReferenceMonth = refMonth.Month,
                 DueDate = dueDate,
                 OriginalAmount = request.RentAmount,
                 PenaltyAmount = 0m,
@@ -74,8 +86,6 @@ public class LeaseContractService(
                 NetOwnerAmount = netOwnerAmount,
                 Status = ChargeStatus.Pending
             });
-
-            currentMonth = currentMonth.AddMonths(1);
         }
 
         property.Status = PropertyStatus.Rented;
