@@ -94,7 +94,8 @@ export class ContractsPageComponent implements OnInit {
     penaltyPercentage: [2, [Validators.min(0)]],
     monthlyInterestPercentage: [1, [Validators.min(0)]],
     readjustmentIndex: [ReadjustmentIndex.IGPM, Validators.required],
-    notes: ['']
+    notes: [''],
+    onlyGenerateFromCurrentMonth: [false]
   });
 
   readonly filteredContracts = computed<LeaseContractResponse[]>(() => {
@@ -279,6 +280,7 @@ export class ContractsPageComponent implements OnInit {
 
   openNewContractModal(preselectedPropertyId?: string): void {
     this.resetTenantIdsArray();
+    this.contractForm.patchValue({ onlyGenerateFromCurrentMonth: false });
     this.applyDurationMonths(12);
     if (preselectedPropertyId) {
       this.contractForm.patchValue({ propertyId: preselectedPropertyId });
@@ -299,19 +301,138 @@ export class ContractsPageComponent implements OnInit {
     }
   }
 
+  private daysInMonth(year: number, month: number): number {
+    return new Date(Date.UTC(year, month, 0)).getUTCDate();
+  }
+
+  private parseYmd(value: string): { year: number; month: number; day: number } | null {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const [yStr, mStr, dStr] = value.split('-');
+    const year = Number(yStr);
+    const month = Number(mStr);
+    const day = Number(dStr);
+    if (month < 1 || month > 12) return null;
+    const maxDay = this.daysInMonth(year, month);
+    if (day < 1 || day > maxDay) return null;
+    return { year, month, day };
+  }
+
+  private formatYmd(year: number, month: number, day: number): string {
+    const y = String(year).padStart(4, '0');
+    const m = String(month).padStart(2, '0');
+    const d = String(day).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
   applyDurationMonths(months: number): void {
-    const startStr = this.contractForm.getRawValue().startDate || new Date().toISOString().slice(0, 10);
-    const start = new Date(startStr + 'T00:00:00');
-    start.setMonth(start.getMonth() + months);
-    start.setDate(start.getDate() - 1);
+    const startStr =
+      this.contractForm.getRawValue().startDate || new Date().toISOString().slice(0, 10);
+    const start = this.parseYmd(startStr);
+    if (!start) return;
+
+    const totalMonthsIndex = start.year * 12 + (start.month - 1) + months;
+    const targetYear = Math.floor(totalMonthsIndex / 12);
+    const targetMonth = (totalMonthsIndex % 12) + 1;
+    const maxDayInTarget = this.daysInMonth(targetYear, targetMonth);
+
+    let endYear = targetYear;
+    let endMonth = targetMonth;
+    let endDay = Math.min(start.day, maxDayInTarget);
+
+    if (endDay > 1) {
+      endDay -= 1;
+    } else {
+      if (endMonth > 1) {
+        endMonth -= 1;
+      } else {
+        endMonth = 12;
+        endYear -= 1;
+      }
+      endDay = this.daysInMonth(endYear, endMonth);
+    }
+
     this.contractForm.patchValue({
-      endDate: start.toISOString().slice(0, 10)
+      endDate: this.formatYmd(endYear, endMonth, endDay)
     });
+  }
+
+  getInstallmentsPreview(): {
+    count: number;
+    firstLabel: string;
+    lastLabel: string;
+    totalWithoutFilter: number;
+  } | null {
+    const raw = this.contractForm.getRawValue();
+    const start = this.parseYmd(raw.startDate);
+    const end = this.parseYmd(raw.endDate);
+    if (!start || !end || raw.endDate <= raw.startDate) {
+      return null;
+    }
+
+    let endExclYear = end.year;
+    let endExclMonth = end.month;
+    let endExclDay = end.day + 1;
+    if (endExclDay > this.daysInMonth(endExclYear, endExclMonth)) {
+      endExclDay = 1;
+      endExclMonth += 1;
+      if (endExclMonth > 12) {
+        endExclMonth = 1;
+        endExclYear += 1;
+      }
+    }
+
+    const totalMonths = Math.max(
+      1,
+      (endExclYear - start.year) * 12 + (endExclMonth - start.month)
+    );
+    if (totalMonths > 120) {
+      return null;
+    }
+
+    const firstCompIndex = start.year * 12 + start.month;
+    const now = new Date();
+    const currentCompIndex = now.getFullYear() * 12 + now.getMonth();
+
+    const competencies: Array<{ year: number; month: number }> = [];
+    for (let i = 0; i < totalMonths; i++) {
+      const compIndex = firstCompIndex + i;
+      if (raw.onlyGenerateFromCurrentMonth && compIndex < currentCompIndex) {
+        continue;
+      }
+      competencies.push({
+        year: Math.floor(compIndex / 12),
+        month: (compIndex % 12) + 1
+      });
+    }
+
+    if (competencies.length === 0) {
+      return {
+        count: 0,
+        firstLabel: '',
+        lastLabel: '',
+        totalWithoutFilter: totalMonths
+      };
+    }
+
+    const formatCompetency = (c: { year: number; month: number }) =>
+      `${String(c.month).padStart(2, '0')}/${c.year}`;
+
+    return {
+      count: competencies.length,
+      firstLabel: formatCompetency(competencies[0]),
+      lastLabel: formatCompetency(competencies[competencies.length - 1]),
+      totalWithoutFilter: totalMonths
+    };
   }
 
   submitNewContract(): void {
     const tenantIds = this.tenantIdsArray.getRawValue().filter(Boolean);
-    if (this.contractForm.invalid || tenantIds.length === 0 || this.hasDuplicateTenants()) {
+    if (
+      this.contractForm.invalid ||
+      tenantIds.length === 0 ||
+      this.hasDuplicateTenants() ||
+      this.getInstallmentsPreview()?.count === 0
+    ) {
       return;
     }
     const raw = this.contractForm.getRawValue();
@@ -329,7 +450,8 @@ export class ContractsPageComponent implements OnInit {
         penaltyPercentage: Number(raw.penaltyPercentage),
         monthlyInterestPercentage: Number(raw.monthlyInterestPercentage),
         readjustmentIndex: Number(raw.readjustmentIndex),
-        notes: raw.notes || null
+        notes: raw.notes || null,
+        onlyGenerateFromCurrentMonth: raw.onlyGenerateFromCurrentMonth
       },
       () => {
         this.newModalOpen.set(false);

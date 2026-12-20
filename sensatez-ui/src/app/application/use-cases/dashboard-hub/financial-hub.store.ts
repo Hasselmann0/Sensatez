@@ -6,6 +6,9 @@ import {
   OperationalAlertsResponse
 } from '../../../domain/models/dashboard.model';
 import {
+  BatchChargeActionResponse,
+  BatchDeleteChargesRequest,
+  BatchPayChargesRequest,
   CalendarChargeItemResponse,
   CalendarMonthResponse,
   OverdueSummaryResponse,
@@ -51,6 +54,7 @@ export class FinancialHubStore {
   readonly selectedChargeDetail = signal<RentChargeDetailResponse | null>(null);
   readonly drawerOpen = signal<boolean>(false);
   readonly drawerLoading = signal<boolean>(false);
+  readonly batchProcessing = signal<boolean>(false);
 
   readonly filteredCalendarItems = computed<CalendarChargeItemResponse[]>(() => {
     const items = this.calendarData()?.items ?? [];
@@ -213,6 +217,48 @@ export class FinancialHubStore {
       },
       error: () => {
         this.drawerLoading.set(false);
+      }
+    });
+  }
+
+  batchPayOverdueCharges(
+    request: BatchPayChargesRequest,
+    onSuccess?: (res: BatchChargeActionResponse) => void
+  ): void {
+    this.batchProcessing.set(true);
+    this.chargePort.batchPay(request).subscribe({
+      next: res => {
+        this.batchProcessing.set(false);
+        this.notification.success(
+          `${res.processedCount} parcela(s) marcada(s) como recebida(s) pelo valor original (sem multa e sem juros).`,
+          'Baixa em lote realizada'
+        );
+        this.loadAllHubData();
+        onSuccess?.(res);
+      },
+      error: () => {
+        this.batchProcessing.set(false);
+      }
+    });
+  }
+
+  batchDeleteOverdueCharges(
+    request: BatchDeleteChargesRequest,
+    onSuccess?: (res: BatchChargeActionResponse) => void
+  ): void {
+    this.batchProcessing.set(true);
+    this.chargePort.batchDelete(request).subscribe({
+      next: res => {
+        this.batchProcessing.set(false);
+        this.notification.success(
+          `${res.processedCount} cobrança(s) excluída(s) com sucesso.`,
+          'Exclusão em lote realizada'
+        );
+        this.loadAllHubData();
+        onSuccess?.(res);
+      },
+      error: () => {
+        this.batchProcessing.set(false);
       }
     });
   }

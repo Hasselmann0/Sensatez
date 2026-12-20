@@ -1,6 +1,14 @@
-import { HttpClient, HttpContext, HttpHeaders, HttpParams } from '@angular/common/http';
+import {
+  HttpClient,
+  HttpContext,
+  HttpEventType,
+  HttpHeaders,
+  HttpParams,
+  HttpProgressEvent,
+  HttpResponse
+} from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, filter, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   AiRoomAnalysisJobResponse,
@@ -18,6 +26,7 @@ import {
   InspectionPropertyOption,
   InspectionRoomResponse,
   InspectionSummaryResponse,
+  InspectionTenantOption,
   PresignedUrlResponse,
   RequestPdfUploadUrlRequest,
   RequestPhotoUploadUrlRequest,
@@ -37,6 +46,7 @@ export class HttpInspectionAdapter extends InspectionPort {
   private readonly inspectionsUrl = `${environment.apiUrl}/inspections`;
   private readonly propertiesUrl = `${environment.apiUrl}/properties`;
   private readonly contractsUrl = `${environment.apiUrl}/contracts`;
+  private readonly tenantsUrl = `${environment.apiUrl}/tenants`;
 
   override getRoomTemplates(): Observable<RoomTemplateResponse[]> {
     return this.http.get<RoomTemplateResponse[]>(`${this.inspectionsUrl}/room-templates`);
@@ -158,6 +168,32 @@ export class HttpInspectionAdapter extends InspectionPort {
     return this.http.put<void>(uploadUrl, file, { headers });
   }
 
+  override uploadToPresignedUrlWithProgress(
+    uploadUrl: string,
+    file: Blob,
+    contentType: string
+  ): Observable<number> {
+    const headers = new HttpHeaders({ 'Content-Type': contentType });
+    return this.http
+      .put<void>(uploadUrl, file, {
+        headers,
+        reportProgress: true,
+        observe: 'events'
+      })
+      .pipe(
+        filter(
+          (event): event is HttpProgressEvent | HttpResponse<void> =>
+            event.type === HttpEventType.UploadProgress || event.type === HttpEventType.Response
+        ),
+        map(event => {
+          if (event.type === HttpEventType.Response) {
+            return 1;
+          }
+          return event.total && event.total > 0 ? Math.min(1, event.loaded / event.total) : 0.5;
+        })
+      );
+  }
+
   override confirmPhotoUpload(
     inspectionId: string,
     request: ConfirmPhotoUploadRequest
@@ -249,5 +285,14 @@ export class HttpInspectionAdapter extends InspectionPort {
     if (params?.propertyId) httpParams = httpParams.set('propertyId', params.propertyId);
     if (params?.tenantId) httpParams = httpParams.set('tenantId', params.tenantId);
     return this.http.get<InspectionContractOption[]>(this.contractsUrl, { params: httpParams });
+  }
+
+  override getTenants(params?: {
+    search?: string;
+    onlyActive?: boolean;
+  }): Observable<InspectionTenantOption[]> {
+    let httpParams = new HttpParams().set('onlyActive', params?.onlyActive ?? true);
+    if (params?.search?.trim()) httpParams = httpParams.set('search', params.search.trim());
+    return this.http.get<InspectionTenantOption[]>(this.tenantsUrl, { params: httpParams });
   }
 }

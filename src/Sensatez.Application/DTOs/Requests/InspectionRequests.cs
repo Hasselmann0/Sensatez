@@ -13,7 +13,8 @@ public record CreateInspectionRequest(
     string? ContractReference,
     decimal? ApproximateAreaSqm,
     bool IsFurnished,
-    string? KeysAndControlsCount);
+    string? KeysAndControlsCount,
+    Guid? TenantId = null);
 
 public record UpdateInspectionRequest(
     InspectionType Type,
@@ -25,7 +26,10 @@ public record UpdateInspectionRequest(
     decimal? ApproximateAreaSqm,
     bool IsFurnished,
     string? KeysAndControlsCount,
-    string? AgreementsAndNotes);
+    string? AgreementsAndNotes,
+    Guid? LeaseContractId = null,
+    Guid? TenantId = null,
+    bool UpdateLeaseAndTenant = false);
 
 public record UpdateInspectionStatusRequest(
     InspectionStatus Status);

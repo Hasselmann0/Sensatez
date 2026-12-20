@@ -19,7 +19,8 @@ public record InspectionPropertySnapshotResponse(
     string? TenantName,
     string? TenantDocument,
     DateOnly? LeaseStartDate,
-    DateOnly? LeaseEndDate);
+    DateOnly? LeaseEndDate,
+    Guid? TenantId = null);
 
 public record InspectionSummaryResponse(
     Guid Id,

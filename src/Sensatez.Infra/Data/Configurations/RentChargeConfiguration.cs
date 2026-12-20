@@ -56,7 +56,8 @@ public class RentChargeConfiguration : IEntityTypeConfiguration<RentCharge>
         builder.Property(x => x.Status)
             .IsRequired()
             .HasConversion<string>()
-            .HasMaxLength(20);
+            .HasMaxLength(20)
+            .IsConcurrencyToken();
 
         builder.Property(x => x.PaidAmount)
             .HasPrecision(18, 2);
@@ -77,7 +78,8 @@ public class RentChargeConfiguration : IEntityTypeConfiguration<RentCharge>
             .HasMaxLength(500);
 
         builder.Property(x => x.IsActive)
-            .IsRequired();
+            .IsRequired()
+            .IsConcurrencyToken();
 
         builder.Property(x => x.CreatedAt)
             .IsRequired();

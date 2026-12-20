@@ -16,6 +16,7 @@ import {
   InspectionContractOption,
   InspectionDetailResponse,
   InspectionPropertyOption,
+  InspectionStatus,
   InspectionType,
   UpdateInspectionRequest
 } from '../../../domain/models/inspection.model';
@@ -62,6 +63,18 @@ interface TypeOption {
             <div class="h-64 rounded-[16px] bg-[var(--dark-card)] border border-[var(--dark-border)]"></div>
           </div>
         } @else {
+          @if (isReadOnlyEdit()) {
+            <div class="mb-4 px-3.5 py-3 rounded-[12px] bg-[#F59E0B]/12 border border-[#F59E0B]/40 flex items-center gap-2.5">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              <p class="font-body text-[12px] leading-4 text-[#FDE68A]">
+                Esta vistoria já foi finalizada ou cancelada. A edição da capa só é permitida enquanto ela estiver em rascunho.
+              </p>
+            </div>
+          }
+
           <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex flex-col gap-5">
             <!-- Section 1: Property & Contract Selection (Create) or Snapshot (Edit) -->
             <section class="p-4 rounded-[16px] bg-[var(--dark-card)] border border-[var(--dark-border)] flex flex-col gap-4">
@@ -70,9 +83,15 @@ interface TypeOption {
                   1. Imóvel e Locação
                 </h2>
                 @if (isEditMode()) {
-                  <span class="py-0.5 px-2 rounded-md bg-[var(--dark-elevated)] text-[11px] font-medium text-[var(--dark-muted)]">
-                    Somente leitura
-                  </span>
+                  @if (isReadOnlyEdit()) {
+                    <span class="py-0.5 px-2 rounded-md bg-[var(--dark-elevated)] text-[var(--dark-muted)] text-[11px] font-medium">
+                      Somente leitura
+                    </span>
+                  } @else {
+                    <span class="py-0.5 px-2 rounded-md bg-[var(--brand-gold)]/15 text-[var(--brand-gold)] text-[11px] font-medium">
+                      Editável
+                    </span>
+                  }
                 }
               </div>
 
@@ -101,28 +120,6 @@ interface TypeOption {
                     </p>
                   }
                 </div>
-
-                <!-- Contract Select (when property selected) -->
-                @if (selectedPropertyId()) {
-                  <div class="flex flex-col gap-1.5">
-                    <label for="cover-contract" class="font-body text-[12px] font-semibold text-[var(--dark-muted)]">
-                      Contrato de Locação
-                    </label>
-                    <select
-                      id="cover-contract"
-                      formControlName="leaseContractId"
-                      (change)="onContractSelected($event)"
-                      class="min-h-[48px] w-full px-3.5 rounded-[12px] bg-[var(--dark-elevated)] border border-[var(--dark-border)] text-[14px] text-[var(--dark-text)] focus:outline-none focus:border-[var(--brand-gold)] transition"
-                    >
-                      <option value="">Sem contrato vinculado</option>
-                      @for (contract of availableContracts(); track contract.id) {
-                        <option [value]="contract.id">
-                          {{ contract.tenantName }} ({{ formatDate(contract.startDate) }} - {{ formatDate(contract.endDate) }}){{ contract.isActive ? ' • Ativo' : '' }}
-                        </option>
-                      }
-                    </select>
-                  </div>
-                }
               }
 
               <!-- Read-only Preview Card -->
@@ -181,6 +178,62 @@ interface TypeOption {
                   </div>
                 </div>
               }
+
+              <!-- Editable Lease Contract & Tenant Selects -->
+              @if ((isEditMode() && !isReadOnlyEdit()) || (!isEditMode() && selectedPropertyId())) {
+                <div class="flex flex-col gap-1.5">
+                  <label for="cover-contract" class="font-body text-[12px] font-semibold text-[var(--dark-muted)]">
+                    Contrato de Locação
+                  </label>
+                  <select
+                    id="cover-contract"
+                    formControlName="leaseContractId"
+                    (change)="onContractSelected($event)"
+                    class="min-h-[48px] w-full px-3.5 rounded-[12px] bg-[var(--dark-elevated)] border border-[var(--dark-border)] text-[14px] text-[var(--dark-text)] focus:outline-none focus:border-[var(--brand-gold)] transition"
+                  >
+                    <option value="">Sem contrato vinculado</option>
+                    @for (contract of availableContracts(); track contract.id) {
+                      <option [value]="contract.id">
+                        {{ contract.tenantName }} ({{ formatDate(contract.startDate) }} - {{ formatDate(contract.endDate) }}){{ contract.isActive ? ' • Ativo' : '' }}
+                      </option>
+                    }
+                  </select>
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <label for="cover-tenant" class="font-body text-[12px] font-semibold text-[var(--dark-muted)]">
+                      Locatário Cadastrado
+                    </label>
+                    @if (selectedContractId() || selectedTenantId()) {
+                      <button
+                        type="button"
+                        (click)="clearLeaseAndTenant()"
+                        class="text-[11px] font-semibold text-[var(--status-ruim)] hover:underline active:opacity-80 transition"
+                      >
+                        Limpar
+                      </button>
+                    }
+                  </div>
+                  <select
+                    id="cover-tenant"
+                    formControlName="tenantId"
+                    (change)="onTenantSelected($event)"
+                    [disabled]="!!selectedContractId()"
+                    class="min-h-[48px] w-full px-3.5 rounded-[12px] bg-[var(--dark-elevated)] border border-[var(--dark-border)] text-[14px] text-[var(--dark-text)] disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:border-[var(--brand-gold)] transition"
+                  >
+                    <option value="">Sem locatário</option>
+                    @for (t of inspectionStore.tenants(); track t.id) {
+                      <option [value]="t.id">
+                        {{ t.fullName }} ({{ t.document }})
+                      </option>
+                    }
+                  </select>
+                  <p class="font-body text-[11px] text-[var(--dark-muted)]">
+                    Preenchido automaticamente se selecionar um contrato acima.
+                  </p>
+                </div>
+              }
             </section>
 
             <!-- Section 2: Inspection Identification & Characteristics -->
@@ -198,6 +251,7 @@ interface TypeOption {
                   @for (opt of typeOptions; track opt.value) {
                     <button
                       type="button"
+                      [disabled]="isReadOnlyEdit()"
                       (click)="setType(opt.value)"
                       [class]="segmentBtnClass(form.controls.type.value === opt.value)"
                     >
@@ -311,6 +365,7 @@ interface TypeOption {
                   <div class="grid grid-cols-2 gap-2" role="group" aria-label="Imóvel mobiliado">
                     <button
                       type="button"
+                      [disabled]="isReadOnlyEdit()"
                       (click)="setFurnished(true)"
                       [class]="segmentBtnClass(form.controls.isFurnished.value === true)"
                     >
@@ -318,6 +373,7 @@ interface TypeOption {
                     </button>
                     <button
                       type="button"
+                      [disabled]="isReadOnlyEdit()"
                       (click)="setFurnished(false)"
                       [class]="segmentBtnClass(form.controls.isFurnished.value === false)"
                     >
@@ -343,21 +399,23 @@ interface TypeOption {
             </section>
 
             <!-- Submit Button -->
-            <button
-              type="submit"
-              [disabled]="inspectionStore.saving()"
-              class="min-h-[50px] w-full px-4 rounded-[12px] bg-[var(--brand-gold)] hover:bg-[var(--brand-gold-dark)] disabled:opacity-60 disabled:cursor-not-allowed text-[var(--dark-bg)] font-display text-[15px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition"
-            >
-              @if (inspectionStore.saving()) {
-                <svg class="animate-spin size-5 text-[var(--dark-bg)]" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" />
-                  <path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z" />
-                </svg>
-                <span>Salvando...</span>
-              } @else {
-                <span>{{ isEditMode() ? 'Salvar Alterações da Capa' : 'Criar Vistoria e Avançar' }}</span>
-              }
-            </button>
+            @if (!isReadOnlyEdit()) {
+              <button
+                type="submit"
+                [disabled]="inspectionStore.saving()"
+                class="min-h-[50px] w-full px-4 rounded-[12px] bg-[var(--brand-gold)] hover:bg-[var(--brand-gold-dark)] disabled:opacity-60 disabled:cursor-not-allowed text-[var(--dark-bg)] font-display text-[15px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition"
+              >
+                @if (inspectionStore.saving()) {
+                  <svg class="animate-spin size-5 text-[var(--dark-bg)]" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" />
+                    <path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z" />
+                  </svg>
+                  <span>Salvando...</span>
+                } @else {
+                  <span>{{ isEditMode() ? 'Salvar Alterações da Capa' : 'Criar Vistoria e Avançar' }}</span>
+                }
+              </button>
+            }
           </form>
         }
       </main>
@@ -375,6 +433,10 @@ export class InspectionCoverPage implements OnInit {
     this.route.snapshot.paramMap.get('id')
   );
   readonly isEditMode = computed(() => !!this.inspectionId());
+  readonly isReadOnlyEdit = computed(() => {
+    const detail = this.loadedDetail();
+    return this.isEditMode() && !!detail && detail.status !== InspectionStatus.Draft;
+  });
   readonly backLink = computed(() =>
     this.isEditMode() ? ['/vistorias', this.inspectionId()!] : ['/vistorias']
   );
@@ -382,6 +444,7 @@ export class InspectionCoverPage implements OnInit {
   readonly submitted = signal(false);
   readonly selectedPropertyId = signal<string>('');
   readonly selectedContractId = signal<string>('');
+  readonly selectedTenantId = signal<string>('');
   readonly loadedDetail = signal<InspectionDetailResponse | null>(null);
   private contractManuallyCleared = false;
 
@@ -401,6 +464,15 @@ export class InspectionCoverPage implements OnInit {
 
   readonly previewInfo = computed(() => {
     const detail = this.loadedDetail();
+    const contractId = this.selectedContractId();
+    const tenantId = this.selectedTenantId();
+    const contract = contractId
+      ? this.availableContracts().find(item => item.id === contractId)
+      : undefined;
+    const tenant = !contractId && tenantId
+      ? this.inspectionStore.tenants().find(item => item.id === tenantId)
+      : undefined;
+
     if (this.isEditMode() && detail) {
       const snap = detail.propertySnapshot;
       const addressParts = [
@@ -410,12 +482,34 @@ export class InspectionCoverPage implements OnInit {
         `${snap.city}/${snap.state}`
       ].filter(Boolean);
 
+      let tenantName: string | null = null;
+      let leaseStartDate: string | null = null;
+      let leaseEndDate: string | null = null;
+
+      if (contractId) {
+        if (contract) {
+          tenantName = contract.tenantName;
+          leaseStartDate = contract.startDate;
+          leaseEndDate = contract.endDate;
+        } else if (snap.leaseContractId === contractId) {
+          tenantName = snap.tenantName;
+          leaseStartDate = snap.leaseStartDate;
+          leaseEndDate = snap.leaseEndDate;
+        }
+      } else if (tenantId) {
+        if (tenant) {
+          tenantName = tenant.fullName;
+        } else if (!snap.leaseContractId && snap.tenantId === tenantId) {
+          tenantName = snap.tenantName;
+        }
+      }
+
       return {
         address: addressParts.join(' • '),
         ownerName: snap.ownerName,
-        tenantName: snap.tenantName,
-        leaseStartDate: snap.leaseStartDate,
-        leaseEndDate: snap.leaseEndDate
+        tenantName,
+        leaseStartDate,
+        leaseEndDate
       };
     }
 
@@ -424,14 +518,10 @@ export class InspectionCoverPage implements OnInit {
       .find(item => item.id === this.selectedPropertyId());
     if (!prop) return null;
 
-    const contract = this.availableContracts().find(
-      item => item.id === this.selectedContractId()
-    );
-
     return {
       address: prop.fullAddress || this.formatPropertyAddress(prop),
       ownerName: prop.ownerName,
-      tenantName: contract?.tenantName ?? null,
+      tenantName: contract?.tenantName ?? tenant?.fullName ?? null,
       leaseStartDate: contract?.startDate ?? null,
       leaseEndDate: contract?.endDate ?? null
     };
@@ -440,6 +530,7 @@ export class InspectionCoverPage implements OnInit {
   readonly form = this.fb.nonNullable.group({
     propertyId: ['', [Validators.required]],
     leaseContractId: [''],
+    tenantId: [''],
     type: [InspectionType.Entry, [Validators.required]],
     inspectionDate: [this.todayIsoDate(), [Validators.required]],
     inspectionTime: [this.currentTimeHm()],
@@ -457,12 +548,14 @@ export class InspectionCoverPage implements OnInit {
         if (this.isEditMode() || this.contractManuallyCleared) return;
         const propId = this.selectedPropertyId();
         const contracts = this.availableContracts();
-        if (!propId || contracts.length === 0 || this.selectedContractId()) return;
+        if (!propId || contracts.length === 0 || this.selectedContractId() || this.selectedTenantId()) return;
 
         const active = contracts.find(c => c.isActive) ?? contracts[0];
         if (active) {
           this.selectedContractId.set(active.id);
+          this.selectedTenantId.set('');
           this.form.controls.leaseContractId.setValue(active.id);
+          this.form.controls.tenantId.setValue('');
         }
       },
       { allowSignalWrites: true }
@@ -470,16 +563,28 @@ export class InspectionCoverPage implements OnInit {
   }
 
   ngOnInit(): void {
+    this.inspectionStore.loadTenants({ onlyActive: true });
+
     const id = this.inspectionId();
     if (id) {
       this.form.controls.propertyId.clearValidators();
       this.form.controls.propertyId.updateValueAndValidity();
 
       this.inspectionStore.loadInspectionById(id, detail => {
+        const contractId = detail.propertySnapshot.leaseContractId ?? '';
+        const tenantId = contractId ? '' : (detail.propertySnapshot.tenantId ?? '');
+
+        this.contractManuallyCleared = true;
         this.loadedDetail.set(detail);
+        this.selectedPropertyId.set(detail.propertySnapshot.propertyId);
+        this.selectedContractId.set(contractId);
+        this.selectedTenantId.set(tenantId);
+        this.inspectionStore.loadContracts({ propertyId: detail.propertySnapshot.propertyId });
+
         this.form.patchValue({
           propertyId: detail.propertySnapshot.propertyId,
-          leaseContractId: detail.propertySnapshot.leaseContractId ?? '',
+          leaseContractId: contractId,
+          tenantId,
           type: detail.type,
           inspectionDate: this.toIsoDateInput(detail.inspectionDate),
           inspectionTime: this.toTimeInput(detail.inspectionTime),
@@ -493,6 +598,12 @@ export class InspectionCoverPage implements OnInit {
           isFurnished: detail.isFurnished,
           keysAndControlsCount: detail.keysAndControlsCount ?? ''
         });
+
+        if (detail.status !== InspectionStatus.Draft) {
+          this.form.disable({ emitEvent: false });
+        } else {
+          this.form.enable({ emitEvent: false });
+        }
       });
     } else {
       this.inspectionStore.loadProperties();
@@ -504,7 +615,9 @@ export class InspectionCoverPage implements OnInit {
     this.contractManuallyCleared = false;
     this.selectedPropertyId.set(propertyId);
     this.selectedContractId.set('');
+    this.selectedTenantId.set('');
     this.form.controls.leaseContractId.setValue('');
+    this.form.controls.tenantId.setValue('');
 
     if (propertyId) {
       this.inspectionStore.loadContracts({ propertyId });
@@ -515,13 +628,32 @@ export class InspectionCoverPage implements OnInit {
     const contractId = (event.target as HTMLSelectElement | null)?.value ?? '';
     this.contractManuallyCleared = contractId === '';
     this.selectedContractId.set(contractId);
+    if (contractId) {
+      this.selectedTenantId.set('');
+      this.form.controls.tenantId.setValue('');
+    }
+  }
+
+  onTenantSelected(event: Event): void {
+    const tenantId = (event.target as HTMLSelectElement | null)?.value ?? '';
+    this.selectedTenantId.set(tenantId);
+  }
+
+  clearLeaseAndTenant(): void {
+    this.contractManuallyCleared = true;
+    this.selectedContractId.set('');
+    this.selectedTenantId.set('');
+    this.form.controls.leaseContractId.setValue('');
+    this.form.controls.tenantId.setValue('');
   }
 
   setType(type: InspectionType): void {
+    if (this.isReadOnlyEdit()) return;
     this.form.controls.type.setValue(type);
   }
 
   setFurnished(isFurnished: boolean): void {
+    if (this.isReadOnlyEdit()) return;
     this.form.controls.isFurnished.setValue(isFurnished);
   }
 
@@ -539,6 +671,10 @@ export class InspectionCoverPage implements OnInit {
   }
 
   submit(): void {
+    if (this.isReadOnlyEdit()) {
+      return;
+    }
+
     this.submitted.set(true);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -554,6 +690,9 @@ export class InspectionCoverPage implements OnInit {
         ? areaNumber
         : null;
 
+    const leaseContractId = this.emptyToNull(raw.leaseContractId);
+    const tenantId = leaseContractId ? null : this.emptyToNull(raw.tenantId);
+
     const id = this.inspectionId();
     if (id) {
       const payload: UpdateInspectionRequest = {
@@ -566,7 +705,10 @@ export class InspectionCoverPage implements OnInit {
         approximateAreaSqm: validArea,
         isFurnished: raw.isFurnished,
         keysAndControlsCount: this.emptyToNull(raw.keysAndControlsCount),
-        agreementsAndNotes: this.loadedDetail()?.agreementsAndNotes ?? null
+        agreementsAndNotes: this.loadedDetail()?.agreementsAndNotes ?? null,
+        leaseContractId,
+        tenantId,
+        updateLeaseAndTenant: true
       };
 
       this.inspectionStore.updateInspection(id, payload, () => {
@@ -577,7 +719,8 @@ export class InspectionCoverPage implements OnInit {
 
     const payload: CreateInspectionRequest = {
       propertyId: raw.propertyId,
-      leaseContractId: this.emptyToNull(raw.leaseContractId),
+      leaseContractId,
+      tenantId,
       type: raw.type,
       inspectionDate: raw.inspectionDate,
       inspectionTime: this.emptyToNull(raw.inspectionTime),

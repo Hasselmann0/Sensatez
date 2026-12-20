@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { firstValueFrom, forkJoin, map, switchMap } from 'rxjs';
+import { firstValueFrom, forkJoin, lastValueFrom, map, switchMap, tap } from 'rxjs';
 import {
   AiRoomAnalysisJobResponse,
   AiRoomAnalysisResponse,
@@ -16,6 +16,8 @@ import {
   InspectionRoomResponse,
   InspectionStatus,
   InspectionSummaryResponse,
+  InspectionTenantOption,
+  PendingPhotoUpload,
   RoomTemplateResponse,
   UpdateInspectionRequest,
   UpdateInspectionRoomRequest,
@@ -45,11 +47,14 @@ export class InspectionStore {
   private readonly notification = inject(NotificationPort);
   private readonly imageCompressor = inject(ImageCompressorService);
 
+  private static readonly MAX_UPLOAD_CONCURRENCY = 2;
+
   private readonly _inspections = signal<InspectionSummaryResponse[]>([]);
   private readonly _selectedInspection = signal<InspectionDetailResponse | null>(null);
   private readonly _roomTemplates = signal<RoomTemplateResponse[]>([]);
   private readonly _properties = signal<InspectionPropertyOption[]>([]);
   private readonly _contracts = signal<InspectionContractOption[]>([]);
+  private readonly _tenants = signal<InspectionTenantOption[]>([]);
   private readonly _loading = signal<boolean>(false);
   private readonly _saving = signal<boolean>(false);
   private readonly _savingRoom = signal<boolean>(false);
@@ -58,12 +63,18 @@ export class InspectionStore {
   private readonly _savingPhotoId = signal<string | null>(null);
   private readonly _deletingPhotoId = signal<string | null>(null);
   private readonly _uploading = signal<boolean>(false);
-  private readonly _uploadingPhotos = signal<boolean>(false);
+  private readonly _legacyUploadingPhotos = signal<boolean>(false);
+  private readonly _pendingPhotoUploads = signal<PendingPhotoUpload[]>([]);
   private readonly _uploadProgressText = signal<string | null>(null);
   private readonly _analyzingRoomId = signal<string | null>(null);
   private readonly _activeAiJob = signal<AiRoomAnalysisJobResponse | null>(null);
   private readonly _lastAiAnalysis = signal<AiRoomAnalysisResponse | null>(null);
   private aiAnalysisRunId = 0;
+  private localUploadSeq = 0;
+  private uploadPumpPromise: Promise<void> | null = null;
+  private isUploadLockHeld = false;
+  private activeUploadWorkers = 0;
+  private uploadDrainResolvers: Array<() => void> = [];
   private readonly _savingOccurrences = signal<boolean>(false);
   private readonly _savingAgreements = signal<boolean>(false);
   private readonly _generatingPdf = signal<boolean>(false);
@@ -75,6 +86,7 @@ export class InspectionStore {
   readonly roomTemplates = this._roomTemplates.asReadonly();
   readonly properties = this._properties.asReadonly();
   readonly contracts = this._contracts.asReadonly();
+  readonly tenants = this._tenants.asReadonly();
   readonly loading = this._loading.asReadonly();
   readonly saving = this._saving.asReadonly();
   readonly savingRoom = this._savingRoom.asReadonly();
@@ -82,9 +94,22 @@ export class InspectionStore {
   readonly deletingRoomId = this._deletingRoomId.asReadonly();
   readonly savingPhotoId = this._savingPhotoId.asReadonly();
   readonly deletingPhotoId = this._deletingPhotoId.asReadonly();
-  readonly uploading = this._uploading.asReadonly();
-  readonly uploadingPhotos = this._uploadingPhotos.asReadonly();
-  readonly uploadProgressText = this._uploadProgressText.asReadonly();
+  readonly pendingPhotoUploads = this._pendingPhotoUploads.asReadonly();
+  readonly uploadingPhotos = computed(
+    () =>
+      this._pendingPhotoUploads().some(item => item.stage !== 'error') ||
+      this._legacyUploadingPhotos()
+  );
+  readonly uploading = computed(() => this._uploading() || this.uploadingPhotos());
+  readonly uploadProgressText = computed(() => {
+    const active = this._pendingPhotoUploads().filter(item => item.stage !== 'error');
+    if (active.length > 0) {
+      return active.length === 1
+        ? 'Enviando foto...'
+        : `Enviando ${active.length} fotos...`;
+    }
+    return this._uploadProgressText();
+  });
   readonly analyzingRoomId = this._analyzingRoomId.asReadonly();
   readonly analyzingAi = computed(() => this._analyzingRoomId() !== null);
   readonly activeAiJob = this._activeAiJob.asReadonly();
@@ -149,6 +174,12 @@ export class InspectionStore {
     });
   }
 
+  loadTenants(params?: { search?: string; onlyActive?: boolean }): void {
+    this.inspectionPort.getTenants(params).subscribe({
+      next: tenants => this._tenants.set(tenants)
+    });
+  }
+
   loadInspections(filters?: InspectionListFilter): void {
     this._loading.set(true);
     this.inspectionPort.getAll(filters).subscribe({
@@ -173,11 +204,28 @@ export class InspectionStore {
   }
 
   clearSelectedInspection(): void {
+    const previousInspectionId = this._selectedInspection()?.id ?? null;
     this.aiAnalysisRunId++;
     this._selectedInspection.set(null);
     this._lastAiAnalysis.set(null);
     this._activeAiJob.set(null);
     this._analyzingRoomId.set(null);
+
+    if (previousInspectionId) {
+      const errored = this._pendingPhotoUploads().filter(
+        item => item.inspectionId === previousInspectionId && item.stage === 'error'
+      );
+      if (errored.length > 0) {
+        this._pendingPhotoUploads.update(list =>
+          list.filter(
+            item => !(item.inspectionId === previousInspectionId && item.stage === 'error')
+          )
+        );
+        for (const item of errored) {
+          this.revokePreviewUrl(item.previewUrl);
+        }
+      }
+    }
   }
 
   createInspection(
@@ -271,7 +319,8 @@ export class InspectionStore {
       approximateAreaSqm: inspection.approximateAreaSqm,
       isFurnished: inspection.isFurnished,
       keysAndControlsCount: inspection.keysAndControlsCount,
-      agreementsAndNotes: agreementsAndNotes?.trim() || null
+      agreementsAndNotes: agreementsAndNotes?.trim() || null,
+      updateLeaseAndTenant: false
     };
 
     try {
@@ -514,6 +563,110 @@ export class InspectionStore {
     }
   }
 
+  hasPendingUploadsForRoom(
+    inspectionId: string,
+    roomId: string | null,
+    isComplementary: boolean
+  ): boolean {
+    const targetRoomId = isComplementary ? null : roomId;
+    return this._pendingPhotoUploads().some(
+      item =>
+        item.inspectionId === inspectionId &&
+        item.isComplementary === isComplementary &&
+        item.roomId === targetRoomId &&
+        item.stage !== 'error'
+    );
+  }
+
+  enqueueRoomPhotos(
+    inspectionId: string,
+    roomId: string | null,
+    roomName: string,
+    files: File[],
+    options?: UploadRoomPhotosOptions
+  ): void {
+    if (!files.length) {
+      return;
+    }
+
+    const MAX_RAW_FILE_BYTES = 25 * 1024 * 1024;
+    const MAX_BATCH_FILES = 30;
+
+    const validFiles = files.slice(0, MAX_BATCH_FILES).filter(file => {
+      const mime = (file.type || '').toLowerCase();
+      if (mime === 'image/svg+xml' || (mime && !mime.startsWith('image/'))) {
+        return false;
+      }
+      return file.size > 0 && file.size <= MAX_RAW_FILE_BYTES;
+    });
+
+    if (validFiles.length < files.length) {
+      this.notification.warning(
+        'Alguns arquivos foram ignorados (envie apenas imagens raster de até 25 MB, máx. 30 por vez).'
+      );
+    }
+
+    if (!validFiles.length) {
+      return;
+    }
+
+    const isComplementary = options?.isComplementary ?? !roomId;
+    const targetRoomId = isComplementary ? null : roomId;
+    const cleanRoomName = roomName.trim() || 'Ambiente';
+    const defaultCaption = isComplementary ? 'Registro complementar' : cleanRoomName;
+    const baseSortOrder = this.getMaxSortOrder(
+      inspectionId,
+      targetRoomId,
+      isComplementary,
+      options?.existingPhotoCount
+    );
+
+    const newItems: PendingPhotoUpload[] = validFiles.map((file, index) => ({
+      localId: this.generateLocalUploadId(),
+      inspectionId,
+      roomId: targetRoomId,
+      isComplementary,
+      localDetail: defaultCaption,
+      sortOrder: baseSortOrder + index + 1,
+      file,
+      previewUrl: URL.createObjectURL(file),
+      progress: 0,
+      stage: 'queued',
+      errorMessage: null
+    }));
+
+    this._pendingPhotoUploads.update(list => [...list, ...newItems]);
+    this.pumpUploadQueue();
+  }
+
+  retryPendingUpload(localId: string): void {
+    const canRetry = this._pendingPhotoUploads().some(
+      item => item.localId === localId && item.stage === 'error'
+    );
+    if (!canRetry) {
+      return;
+    }
+
+    this.updatePendingUpload(localId, {
+      stage: 'queued',
+      progress: 0,
+      errorMessage: null
+    });
+    this.pumpUploadQueue();
+  }
+
+  dismissPendingUpload(localId: string): void {
+    this.removePendingUpload(localId);
+  }
+
+  clearAllPendingUploads(): void {
+    const current = this._pendingPhotoUploads();
+    for (const item of current) {
+      URL.revokeObjectURL(item.previewUrl);
+    }
+    this._pendingPhotoUploads.set([]);
+  }
+
   async uploadComplementaryPhotos(
     inspectionId: string,
     files: File[]
@@ -530,119 +683,8 @@ export class InspectionStore {
     files: File[],
     options?: UploadRoomPhotosOptions
   ): Promise<InspectionPhotoResponse[]> {
-    if (!files.length) {
-      return [];
-    }
-
-    const isComplementary = options?.isComplementary ?? !roomId;
-    const baseCount = options?.existingPhotoCount ?? this.getCurrentPhotoCount(roomId, isComplementary);
-    const uploadedByIndex = new Array<InspectionPhotoResponse | null>(files.length).fill(null);
-    const totalFiles = files.length;
-    const cleanRoomName = roomName.trim() || 'Ambiente';
-    const defaultCaption = isComplementary ? 'Registro complementar' : cleanRoomName;
-    const uploadConcurrency = Math.min(3, totalFiles);
-
-    this._uploadingPhotos.set(true);
-    this._uploading.set(true);
-    this._uploadProgressText.set(
-      totalFiles > 1
-        ? `Enviando fotos... (0 de ${totalFiles})`
-        : 'Comprimindo e enviando foto...'
-    );
-
-    const runBatchUpload = async (): Promise<InspectionPhotoResponse[]> => {
-      let nextIndex = 0;
-      let completedCount = 0;
-
-      const worker = async (): Promise<void> => {
-        while (true) {
-          const index = nextIndex++;
-          if (index >= totalFiles) {
-            return;
-          }
-
-          const file = files[index];
-          const sortOrder = baseCount + index + 1;
-
-          try {
-            const compressed = await this.imageCompressor.compress(file);
-
-            const presigned = await firstValueFrom(
-              this.inspectionPort.requestPhotoUploadUrl(inspectionId, {
-                inspectionRoomId: isComplementary ? null : roomId,
-                contentType: compressed.contentType,
-                fileSizeBytes: compressed.fileSizeBytes,
-                isComplementary
-              })
-            );
-
-            // PUT direto para a Presigned URL (R2) sem header Authorization
-            await firstValueFrom(
-              this.inspectionPort.uploadToPresignedUrl(
-                presigned.uploadUrl,
-                compressed.blob,
-                compressed.contentType
-              )
-            );
-
-            const confirmed = await firstValueFrom(
-              this.inspectionPort.confirmPhotoUpload(inspectionId, {
-                inspectionRoomId: isComplementary ? null : roomId,
-                objectKey: presigned.objectKey,
-                localDetail: defaultCaption,
-                contentType: compressed.contentType,
-                fileSizeBytes: compressed.fileSizeBytes,
-                isComplementary,
-                sortOrder
-              })
-            );
-
-            this.upsertPhotoInDetail(confirmed);
-            uploadedByIndex[index] = confirmed;
-          } catch (err) {
-            if (!(err instanceof HttpErrorResponse)) {
-              const msg =
-                err instanceof Error && err.message
-                  ? err.message
-                  : `Não foi possível processar a imagem "${file.name}".`;
-              this.notification.error(msg, 'Falha no envio da foto');
-            }
-          } finally {
-            completedCount++;
-            if (totalFiles > 1) {
-              this._uploadProgressText.set(
-                `Enviando fotos... (${completedCount} de ${totalFiles})`
-              );
-            }
-          }
-        }
-      };
-
-      await Promise.all(Array.from({ length: uploadConcurrency }, () => worker()));
-      return uploadedByIndex.filter((item): item is InspectionPhotoResponse => item !== null);
-    };
-
-    try {
-      // Mantém um Web Lock ativo durante o upload para evitar congelamento/throttling da aba em segundo plano.
-      const navLocks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-      const uploaded = navLocks?.request
-        ? await navLocks.request('sensatez-photo-upload', () => runBatchUpload())
-        : await runBatchUpload();
-
-      if (uploaded.length > 0) {
-        this.notification.success(
-          uploaded.length === 1
-            ? 'Foto adicionada com sucesso.'
-            : `${uploaded.length} fotos adicionadas com sucesso.`
-        );
-      }
-
-      return uploaded;
-    } finally {
-      this._uploadingPhotos.set(false);
-      this._uploading.set(false);
-      this._uploadProgressText.set(null);
-    }
+    this.enqueueRoomPhotos(inspectionId, roomId, roomName, files, options);
+    return [];
   }
 
   uploadPhoto(
@@ -651,7 +693,7 @@ export class InspectionStore {
     onSuccess?: (photo: InspectionPhotoResponse) => void
   ): void {
     this._uploading.set(true);
-    this._uploadingPhotos.set(true);
+    this._legacyUploadingPhotos.set(true);
     this._uploadProgressText.set('Enviando foto...');
     this.inspectionPort
       .requestPhotoUploadUrl(inspectionId, {
@@ -682,13 +724,13 @@ export class InspectionStore {
         next: photo => {
           this.upsertPhotoInDetail(photo);
           this._uploading.set(false);
-          this._uploadingPhotos.set(false);
+          this._legacyUploadingPhotos.set(false);
           this._uploadProgressText.set(null);
           onSuccess?.(photo);
         },
         error: () => {
           this._uploading.set(false);
-          this._uploadingPhotos.set(false);
+          this._legacyUploadingPhotos.set(false);
           this._uploadProgressText.set(null);
         }
       });
@@ -1014,13 +1056,259 @@ export class InspectionStore {
     return false;
   }
 
-  private getCurrentPhotoCount(roomId: string | null, isComplementary: boolean): number {
-    const current = this._selectedInspection();
-    if (!current) return 0;
-    if (isComplementary || !roomId) {
-      return current.complementaryPhotos.length;
+  private pumpUploadQueue(): void {
+    if (this.uploadPumpPromise) {
+      if (this.isUploadLockHeld) {
+        this.spawnUploadWorkers();
+      }
+      return;
     }
-    return current.rooms.find(room => room.id === roomId)?.photos.length ?? 0;
+
+    if (!this._pendingPhotoUploads().some(item => item.stage === 'queued')) {
+      return;
+    }
+
+    this.uploadPumpPromise = this.runUploadPumpWithLock();
+  }
+
+  private async runUploadPumpWithLock(): Promise<void> {
+    const runDrain = () =>
+      new Promise<void>(resolve => {
+        this.isUploadLockHeld = true;
+        this.uploadDrainResolvers.push(() => {
+          this.isUploadLockHeld = false;
+          resolve();
+        });
+        this.spawnUploadWorkers();
+      });
+
+    try {
+      // Mantém um Web Lock ativo enquanto a fila drena para evitar throttling da aba em segundo plano,
+      // sem impedir que novas fotos sejam enfileiradas em _pendingPhotoUploads a qualquer momento.
+      const navLocks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+      if (navLocks?.request) {
+        await navLocks.request('sensatez-photo-upload', () => runDrain());
+      } else {
+        await runDrain();
+      }
+    } finally {
+      this.uploadPumpPromise = null;
+      if (this._pendingPhotoUploads().some(item => item.stage === 'queued')) {
+        this.pumpUploadQueue();
+      }
+    }
+  }
+
+  private spawnUploadWorkers(): void {
+    while (this.activeUploadWorkers < InspectionStore.MAX_UPLOAD_CONCURRENCY) {
+      const nextItem = this._pendingPhotoUploads().find(item => item.stage === 'queued');
+      if (!nextItem) {
+        break;
+      }
+
+      this.updatePendingUpload(nextItem.localId, {
+        stage: 'compressing',
+        progress: 8,
+        errorMessage: null
+      });
+
+      this.activeUploadWorkers++;
+      void this.processPendingUpload(nextItem.localId).finally(() => {
+        this.activeUploadWorkers--;
+        this.spawnUploadWorkers();
+      });
+    }
+
+    if (
+      this.activeUploadWorkers === 0 &&
+      !this._pendingPhotoUploads().some(item => item.stage === 'queued')
+    ) {
+      const resolvers = this.uploadDrainResolvers.splice(0);
+      for (const resolve of resolvers) {
+        resolve();
+      }
+    }
+  }
+
+  private async processPendingUpload(localId: string): Promise<void> {
+    const item = this._pendingPhotoUploads().find(entry => entry.localId === localId);
+    if (!item) {
+      return;
+    }
+
+    try {
+      this.updatePendingUpload(localId, {
+        stage: 'compressing',
+        progress: 8,
+        errorMessage: null
+      });
+
+      const compressed = await this.imageCompressor.compress(item.file);
+
+      this.updatePendingUpload(localId, { progress: 20 });
+
+      const presigned = await firstValueFrom(
+        this.inspectionPort.requestPhotoUploadUrl(item.inspectionId, {
+          inspectionRoomId: item.isComplementary ? null : item.roomId,
+          contentType: compressed.contentType,
+          fileSizeBytes: compressed.fileSizeBytes,
+          isComplementary: item.isComplementary
+        })
+      );
+
+      this.updatePendingUpload(localId, {
+        stage: 'uploading',
+        progress: 25
+      });
+
+      // PUT direto para a Presigned URL (R2) sem header Authorization, reportando progresso em tempo real
+      await lastValueFrom(
+        this.inspectionPort
+          .uploadToPresignedUrlWithProgress(
+            presigned.uploadUrl,
+            compressed.blob,
+            compressed.contentType
+          )
+          .pipe(
+            tap(fraction => {
+              const mappedProgress = Math.round(25 + fraction * 67);
+              this.updatePendingUpload(localId, {
+                stage: 'uploading',
+                progress: mappedProgress
+              });
+            })
+          ),
+        { defaultValue: 1 }
+      );
+
+      this.updatePendingUpload(localId, {
+        stage: 'confirming',
+        progress: 95
+      });
+
+      const confirmed = await firstValueFrom(
+        this.inspectionPort.confirmPhotoUpload(item.inspectionId, {
+          inspectionRoomId: item.isComplementary ? null : item.roomId,
+          objectKey: presigned.objectKey,
+          localDetail: item.localDetail,
+          contentType: compressed.contentType,
+          fileSizeBytes: compressed.fileSizeBytes,
+          isComplementary: item.isComplementary,
+          sortOrder: item.sortOrder
+        })
+      );
+
+      this.updatePendingUpload(localId, { progress: 100 });
+
+      if (this._selectedInspection()?.id === item.inspectionId) {
+        this.upsertPhotoInDetail(confirmed);
+      }
+
+      this.removePendingUpload(localId);
+    } catch (err) {
+      const errorMessage = this.extractUploadErrorMessage(err, item.file.name);
+      this.updatePendingUpload(localId, {
+        stage: 'error',
+        errorMessage
+      });
+
+      if (!(err instanceof HttpErrorResponse)) {
+        this.notification.error(errorMessage, 'Falha no envio da foto');
+      }
+    }
+  }
+
+  private updatePendingUpload(
+    localId: string,
+    patch: Partial<Pick<PendingPhotoUpload, 'progress' | 'stage' | 'errorMessage'>>
+  ): void {
+    this._pendingPhotoUploads.update(list =>
+      list.map(item => (item.localId === localId ? { ...item, ...patch } : item))
+    );
+  }
+
+  private removePendingUpload(localId: string): void {
+    const target = this._pendingPhotoUploads().find(item => item.localId === localId);
+    if (!target) {
+      return;
+    }
+
+    this._pendingPhotoUploads.update(list => list.filter(item => item.localId !== localId));
+    this.revokePreviewUrl(target.previewUrl);
+  }
+
+  private revokePreviewUrl(url: string): void {
+    if (url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  private generateLocalUploadId(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return `photo-upload-${Date.now()}-${++this.localUploadSeq}`;
+  }
+
+  private extractUploadErrorMessage(err: unknown, fileName: string): string {
+    if (err instanceof HttpErrorResponse) {
+      if (err.status === 0) {
+        return 'Sem conexão ao enviar a foto. Tente novamente.';
+      }
+      const body = err.error;
+      if (typeof body === 'object' && body !== null) {
+        const detail =
+          (body as { detail?: unknown; title?: unknown }).detail ??
+          (body as { title?: unknown }).title;
+        if (typeof detail === 'string' && detail.trim()) {
+          return detail.trim();
+        }
+      }
+      return 'Falha ao enviar foto. Tente novamente.';
+    }
+
+    if (err instanceof Error && err.message) {
+      return err.message;
+    }
+
+    return `Não foi possível processar a imagem "${fileName}".`;
+  }
+
+  private getMaxSortOrder(
+    inspectionId: string,
+    roomId: string | null,
+    isComplementary: boolean,
+    existingPhotoCount?: number
+  ): number {
+    let maxOrder = existingPhotoCount ?? 0;
+
+    const current = this._selectedInspection();
+    if (current && current.id === inspectionId) {
+      const confirmedPhotos =
+        isComplementary || !roomId
+          ? current.complementaryPhotos
+          : (current.rooms.find(room => room.id === roomId)?.photos ?? []);
+
+      for (const photo of confirmedPhotos) {
+        if (photo.sortOrder > maxOrder) {
+          maxOrder = photo.sortOrder;
+        }
+      }
+    }
+
+    const targetRoomId = isComplementary ? null : roomId;
+    for (const pending of this._pendingPhotoUploads()) {
+      if (
+        pending.inspectionId === inspectionId &&
+        pending.isComplementary === isComplementary &&
+        pending.roomId === targetRoomId &&
+        pending.sortOrder > maxOrder
+      ) {
+        maxOrder = pending.sortOrder;
+      }
+    }
+
+    return maxOrder;
   }
 
   private upsertRoomInDetail(roomId: string, updatedRoom: InspectionRoomResponse): void {

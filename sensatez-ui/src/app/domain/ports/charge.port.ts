@@ -1,5 +1,8 @@
 import { Observable } from 'rxjs';
 import {
+  BatchChargeActionResponse,
+  BatchDeleteChargesRequest,
+  BatchPayChargesRequest,
   CalendarMonthResponse,
   OverdueSummaryResponse,
   PayChargeRequest,
@@ -15,5 +18,7 @@ export abstract class ChargePort {
   abstract transferToOwner(id: string, request: TransferToOwnerRequest): Observable<RentChargeDetailResponse>;
   abstract getOverdue(): Observable<OverdueSummaryResponse>;
   abstract updateNotes(id: string, request: UpdateChargeNotesRequest): Observable<RentChargeDetailResponse>;
+  abstract batchPay(request: BatchPayChargesRequest): Observable<BatchChargeActionResponse>;
+  abstract batchDelete(request: BatchDeleteChargesRequest): Observable<BatchChargeActionResponse>;
 }
 

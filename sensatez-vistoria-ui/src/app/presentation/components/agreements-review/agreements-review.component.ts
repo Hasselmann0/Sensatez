@@ -235,11 +235,23 @@ import { PdfPreviewModalComponent } from '../pdf-preview-modal/pdf-preview-modal
         }
 
         <div class="flex flex-col gap-2.5 pt-1">
+          @if (inspectionStore.uploadingPhotos()) {
+            <div class="p-3 rounded-[10px] bg-[#F59E0B]/12 border border-[#F59E0B]/40 flex items-start gap-2">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 mt-0.5" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+              <p class="font-body text-[11px] leading-4 text-[#FCD34D]">
+                Aguarde o envio das fotos em segundo plano terminar antes de gerar o PDF.
+              </p>
+            </div>
+          }
+
           <!-- Botão secundário: Gerar Prévia do PDF -->
           <button
             type="button"
             (click)="generatePreviewPdf()"
-            [disabled]="isBusy()"
+            [disabled]="isBusy() || inspectionStore.uploadingPhotos()"
             class="min-h-[48px] w-full px-4 rounded-[12px] bg-[var(--dark-elevated)] border border-[var(--dark-border)] hover:border-[var(--brand-gold)] text-[var(--dark-text)] font-display text-[13px] font-bold flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-55 transition"
           >
             @if (inspectionStore.generatingPdf() && !finalizingFlow()) {
@@ -261,7 +273,7 @@ import { PdfPreviewModalComponent } from '../pdf-preview-modal/pdf-preview-modal
             <button
               type="button"
               (click)="finalizeAndArchivePdf()"
-              [disabled]="isBusy()"
+              [disabled]="isBusy() || inspectionStore.uploadingPhotos()"
               class="min-h-[48px] w-full px-4 rounded-[12px] bg-[var(--brand-gold)] hover:bg-[var(--brand-gold-dark)] text-[var(--dark-bg)] font-display text-[14px] font-bold flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-55 transition"
             >
               @if (finalizingFlow()) {
@@ -444,7 +456,7 @@ export class AgreementsReviewComponent {
   }
 
   protected async generatePreviewPdf(): Promise<void> {
-    if (this.isBusy()) return;
+    if (this.isBusy() || this.inspectionStore.uploadingPhotos()) return;
 
     this.inspectionStore.setGeneratingPdf(true);
     try {
@@ -469,7 +481,7 @@ export class AgreementsReviewComponent {
   }
 
   protected async finalizeAndArchivePdf(): Promise<void> {
-    if (this.isLocked() || this.isBusy()) return;
+    if (this.isLocked() || this.isBusy() || this.inspectionStore.uploadingPhotos()) return;
 
     this.finalizingFlow.set(true);
     this.r2FallbackNotice.set(null);

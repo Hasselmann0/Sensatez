@@ -30,6 +30,34 @@ public static class RentCalculator
         return new DateOnly(year, month, actualDay);
     }
 
+    // Calcula a quantidade exata de parcelas mensais do contrato (intervalo exclusivo no término)
+    public static int CalculateInstallmentCount(DateOnly startDate, DateOnly endDate)
+    {
+        var endExclusive = endDate.AddDays(1);
+        var months = ((endExclusive.Year - startDate.Year) * 12) + (endExclusive.Month - startDate.Month);
+        return Math.Max(1, months);
+    }
+
+    // Gera os meses de referência das parcelas no regime pós-pago (1ª parcela no mês seguinte ao início)
+    public static IReadOnlyList<DateOnly> GenerateInstallmentMonths(
+        DateOnly startDate,
+        DateOnly endDate,
+        DateOnly? minReferenceMonth = null)
+    {
+        var count = CalculateInstallmentCount(startDate, endDate);
+        var firstMonth = new DateOnly(startDate.Year, startDate.Month, 1).AddMonths(1);
+        var months = new List<DateOnly>(count);
+
+        for (var i = 0; i < count; i++)
+        {
+            var refMonth = firstMonth.AddMonths(i);
+            if (!minReferenceMonth.HasValue || refMonth >= minReferenceMonth.Value)
+                months.Add(refMonth);
+        }
+
+        return months;
+    }
+
     // RN03: Calcula dias em atraso, multa e juros pro rata die na data de referência
     public static (int DaysOverdue, decimal PenaltyAmount, decimal InterestAmount, decimal UpdatedTotalAmount) CalculateOverdueCharges(
         decimal originalAmount,

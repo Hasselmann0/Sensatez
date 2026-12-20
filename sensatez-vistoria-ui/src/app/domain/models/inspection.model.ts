@@ -139,6 +139,7 @@ export const INSPECTION_CONDITION_OPTIONS: ReadonlyArray<
 export interface CreateInspectionRequest {
   propertyId: string;
   leaseContractId?: string | null;
+  tenantId?: string | null;
   type: InspectionType;
   inspectionDate: string; // YYYY-MM-DD (DateOnly)
   inspectionTime?: string | null;
@@ -161,6 +162,9 @@ export interface UpdateInspectionRequest {
   isFurnished: boolean;
   keysAndControlsCount?: string | null;
   agreementsAndNotes?: string | null;
+  leaseContractId?: string | null;
+  tenantId?: string | null;
+  updateLeaseAndTenant?: boolean;
 }
 
 export interface UpdateInspectionStatusRequest {
@@ -255,6 +259,7 @@ export interface InspectionPropertySnapshotResponse {
   ownerName: string;
   ownerDocument: string;
   leaseContractId: string | null;
+  tenantId?: string | null;
   tenantName: string | null;
   tenantDocument: string | null;
   leaseStartDate: string | null;
@@ -298,6 +303,22 @@ export interface InspectionPhotoResponse {
   isComplementary: boolean;
   sortOrder: number;
   takenAt: string;
+}
+
+export type PhotoUploadStage = 'queued' | 'compressing' | 'uploading' | 'confirming' | 'error';
+
+export interface PendingPhotoUpload {
+  localId: string;
+  inspectionId: string;
+  roomId: string | null;
+  isComplementary: boolean;
+  localDetail: string;
+  sortOrder: number;
+  file: File;
+  previewUrl: string;
+  progress: number; // 0..100
+  stage: PhotoUploadStage;
+  errorMessage: string | null;
 }
 
 export interface InspectionRoomResponse {
@@ -422,6 +443,14 @@ export interface InspectionPropertyOption {
   fullAddress: string;
   type: number;
   status: number;
+  isActive: boolean;
+}
+
+export interface InspectionTenantOption {
+  id: string;
+  fullName: string;
+  document: string;
+  phone?: string | null;
   isActive: boolean;
 }
 

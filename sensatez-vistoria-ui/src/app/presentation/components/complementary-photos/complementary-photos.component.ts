@@ -11,7 +11,8 @@ import { InspectionStore } from '../../../application/stores/inspection.store';
 import {
   InspectionDetailResponse,
   InspectionPhotoResponse,
-  InspectionStatus
+  InspectionStatus,
+  PhotoUploadStage
 } from '../../../domain/models/inspection.model';
 
 @Component({
@@ -76,7 +77,7 @@ import {
         <button
           type="button"
           (click)="cameraInput.click()"
-          [disabled]="isLocked() || inspectionStore.uploadingPhotos()"
+          [disabled]="isLocked()"
           class="min-h-[48px] h-12 flex items-center justify-center flex-1 rounded-[12px] gap-2 bg-[var(--brand-gold)] hover:bg-[var(--brand-gold-dark)] text-[var(--dark-bg)] font-display text-[14px] font-bold active:scale-[0.98] disabled:opacity-50 transition"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -89,7 +90,7 @@ import {
         <button
           type="button"
           (click)="galleryInput.click()"
-          [disabled]="isLocked() || inspectionStore.uploadingPhotos()"
+          [disabled]="isLocked()"
           class="min-h-[48px] h-12 flex items-center justify-center flex-1 rounded-[12px] gap-2 bg-[var(--dark-elevated)] border border-[var(--dark-border)] hover:border-[var(--brand-gold-dark)] text-[var(--dark-text)] font-display text-[14px] font-semibold active:scale-[0.98] disabled:opacity-50 transition"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -101,23 +102,8 @@ import {
         </button>
       </div>
 
-      <!-- Barra de Progresso de Compressão / Envio -->
-      @if (inspectionStore.uploadingPhotos()) {
-        <div class="p-3 rounded-[12px] bg-[var(--brand-gold)]/12 border border-[var(--brand-gold)]/45 flex flex-col gap-2">
-          <div class="flex items-center gap-2.5">
-            <span class="size-4 rounded-full border-2 border-[var(--brand-gold)]/30 border-t-[var(--brand-gold)] animate-spin shrink-0"></span>
-            <span class="font-body text-[12px] font-semibold text-[var(--brand-gold)]">
-              {{ inspectionStore.uploadProgressText() || 'Comprimindo e enviando foto...' }}
-            </span>
-          </div>
-          <div class="h-1.5 w-full rounded-full bg-[var(--dark-bg)] overflow-hidden">
-            <div class="h-full w-2/3 rounded-full bg-[var(--brand-gold)] animate-pulse"></div>
-          </div>
-        </div>
-      }
-
       <!-- Grade 2 Colunas -->
-      @if (photos().length === 0) {
+      @if (photos().length === 0 && pendingExtraUploads().length === 0) {
         <div class="p-6 rounded-[14px] bg-[var(--dark-card)] border border-dashed border-[var(--dark-border)] text-center flex flex-col items-center gap-2">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--dark-muted)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
@@ -243,6 +229,76 @@ import {
               </div>
             </article>
           }
+
+          @for (pending of pendingExtraUploads(); track pending.localId; let pIdx = $index) {
+            <article
+              [class]="pending.stage === 'error'
+                ? 'flex flex-col p-2 rounded-[12px] gap-2 bg-[var(--dark-card)] border border-[#EF4444]/60'
+                : 'flex flex-col p-2 rounded-[12px] gap-2 bg-[var(--dark-card)] border border-[var(--dark-border)]'"
+            >
+              <!-- Thumbnail 4:3 -->
+              <div class="relative aspect-[4/3] w-full rounded-[8px] overflow-hidden bg-[#1F242D]">
+                <img
+                  [src]="pending.previewUrl"
+                  [alt]="pending.localDetail"
+                  class="w-full h-full object-cover"
+                />
+
+                <!-- Badge FOTO EXTRA 0X -->
+                <div class="absolute top-1.5 left-1.5 z-10 py-0.5 px-1.5 rounded-[5px] bg-[#0D0D10]/85 backdrop-blur-sm">
+                  <span class="font-body text-[10px] font-bold leading-3.5 text-[var(--brand-gold)]">
+                    FOTO EXTRA {{ formatPhotoNumber(photos().length + pIdx + 1) }}
+                  </span>
+                </div>
+
+                @if (pending.stage === 'error') {
+                  <div class="absolute inset-0 bg-[#0D0D10]/85 p-2 flex flex-col items-center justify-center gap-2 text-center">
+                    <span class="font-body text-[11px] font-semibold text-[#FCA5A5]">
+                      Falha no envio
+                    </span>
+                    <div class="flex items-center gap-1.5 w-full">
+                      <button
+                        type="button"
+                        (click)="inspectionStore.retryPendingUpload(pending.localId)"
+                        class="min-h-[32px] flex-1 rounded-[7px] bg-[var(--brand-gold)] text-[11px] font-bold text-[var(--dark-bg)] active:scale-95 transition"
+                      >
+                        Tentar
+                      </button>
+                      <button
+                        type="button"
+                        (click)="inspectionStore.dismissPendingUpload(pending.localId)"
+                        class="min-h-[32px] flex-1 rounded-[7px] bg-[var(--dark-elevated)] border border-[var(--dark-border)] text-[11px] font-semibold text-[var(--dark-text)] active:scale-95 transition"
+                      >
+                        Descartar
+                      </button>
+                    </div>
+                  </div>
+                } @else {
+                  <div class="absolute inset-0 bg-[#0D0D10]/72 backdrop-blur-[1px] flex flex-col items-center justify-center p-2.5 gap-1.5">
+                    <span class="font-display text-[15px] font-bold text-[var(--dark-text)] tabular-nums leading-none">
+                      {{ pending.progress }}%
+                    </span>
+                    <div class="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
+                      <div
+                        class="h-full rounded-full bg-[var(--brand-gold)] transition-all duration-150"
+                        [style.width.%]="pending.progress"
+                      ></div>
+                    </div>
+                    <span class="font-body text-[10px] font-semibold text-[var(--brand-gold)] leading-tight text-center">
+                      {{ pendingStageLabel(pending.stage) }}
+                    </span>
+                  </div>
+                }
+              </div>
+
+              <!-- Legenda estática suave enquanto envia -->
+              <div class="min-h-[44px] w-full px-2.5 rounded-[8px] bg-[var(--dark-bg)]/60 border border-[var(--dark-border)]/70 flex items-center">
+                <span class="font-body text-[11px] font-medium leading-4 text-[var(--dark-muted)] truncate">
+                  {{ pending.localDetail }}
+                </span>
+              </div>
+            </article>
+          }
         </div>
       }
     </section>
@@ -265,6 +321,11 @@ export class ComplementaryPhotosComponent {
     [...(this.inspection().complementaryPhotos ?? [])].sort(
       (a, b) => a.sortOrder - b.sortOrder
     )
+  );
+  protected readonly pendingExtraUploads = computed(() =>
+    this.inspectionStore
+      .pendingPhotoUploads()
+      .filter(u => u.inspectionId === this.inspection().id && u.isComplementary)
   );
 
   private loadedInspectionId: string | null = null;
@@ -315,7 +376,7 @@ export class ComplementaryPhotosComponent {
     }
   }
 
-  protected async onFilesSelected(event: Event): Promise<void> {
+  protected onFilesSelected(event: Event): void {
     const inputEl = event.target as HTMLInputElement;
     const files = inputEl.files ? Array.from(inputEl.files) : [];
     inputEl.value = '';
@@ -324,7 +385,28 @@ export class ComplementaryPhotosComponent {
       return;
     }
 
-    await this.inspectionStore.uploadComplementaryPhotos(this.inspection().id, files);
+    this.inspectionStore.enqueueRoomPhotos(
+      this.inspection().id,
+      null,
+      'Complementar',
+      files,
+      { isComplementary: true, existingPhotoCount: this.photos().length }
+    );
+  }
+
+  protected pendingStageLabel(stage: PhotoUploadStage): string {
+    switch (stage) {
+      case 'queued':
+        return 'Na fila...';
+      case 'compressing':
+        return 'Comprimindo...';
+      case 'uploading':
+        return 'Enviando...';
+      case 'confirming':
+        return 'Salvando...';
+      default:
+        return 'Erro no envio';
+    }
   }
 
   protected formatPhotoNumber(index: number): string {

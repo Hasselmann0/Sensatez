@@ -64,5 +64,21 @@ public class ChargesController(IRentChargeService chargeService) : ControllerBas
         var response = await chargeService.UpdateNotesAsync(id, request);
         return Ok(response);
     }
+
+    [HttpPost("batch/pay")]
+    public async Task<ActionResult<BatchChargeActionResponse>> BatchPay(
+        [FromBody] BatchPayChargesRequest request)
+    {
+        var response = await chargeService.BatchPayChargesAsync(request);
+        return Ok(response);
+    }
+
+    [HttpPost("batch/delete")]
+    public async Task<ActionResult<BatchChargeActionResponse>> BatchDelete(
+        [FromBody] BatchDeleteChargesRequest request)
+    {
+        var response = await chargeService.BatchDeleteChargesAsync(request);
+        return Ok(response);
+    }
 }
 

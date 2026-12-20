@@ -28,7 +28,7 @@ public class LeaseContractRepository(SensatezDbContext context) : ILeaseContract
             .Include(c => c.Tenant)
             .Include(c => c.ContractTenants)
                 .ThenInclude(ct => ct.Tenant)
-            .Include(c => c.Charges.OrderBy(ch => ch.DueDate))
+            .Include(c => c.Charges.Where(ch => ch.IsActive).OrderBy(ch => ch.DueDate))
             .FirstOrDefaultAsync(c => c.Id == id);
 
     public async Task<LeaseContract?> GetByIdForUpdateAsync(Guid id) =>
@@ -39,7 +39,7 @@ public class LeaseContractRepository(SensatezDbContext context) : ILeaseContract
             .Include(c => c.Tenant)
             .Include(c => c.ContractTenants)
                 .ThenInclude(ct => ct.Tenant)
-            .Include(c => c.Charges)
+            .Include(c => c.Charges.Where(ch => ch.IsActive).OrderBy(ch => ch.DueDate))
             .FirstOrDefaultAsync(c => c.Id == id);
 
     public async Task<IReadOnlyList<LeaseContract>> GetAllAsync(
@@ -56,7 +56,7 @@ public class LeaseContractRepository(SensatezDbContext context) : ILeaseContract
             .Include(c => c.Tenant)
             .Include(c => c.ContractTenants)
                 .ThenInclude(ct => ct.Tenant)
-            .Include(c => c.Charges)
+            .Include(c => c.Charges.Where(ch => ch.IsActive).OrderBy(ch => ch.DueDate))
             .Where(c => c.IsActive);
 
         if (status.HasValue)

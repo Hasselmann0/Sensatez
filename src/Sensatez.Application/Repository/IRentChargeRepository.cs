@@ -12,6 +12,7 @@ public interface IRentChargeRepository
     Task<IReadOnlyList<RentCharge>> GetPendingOwnerTransfersAsync();
     Task<RentCharge?> GetByIdWithDetailsAsync(Guid id);
     Task<RentCharge?> GetByIdForUpdateAsync(Guid id);
+    Task<IReadOnlyList<RentCharge>> GetByIdsForUpdateAsync(IReadOnlyCollection<Guid> ids);
     Task SaveChangesAsync();
 }
 

@@ -36,11 +36,31 @@ public static class InspectionMapper
     {
         var property = inspection.Property;
         var lease = inspection.LeaseContract;
-        var leaseTenants = LeaseContractMapper.GetOrderedTenants(lease);
-        var tenantName = LeaseContractMapper.FormatTenantsDisplayName(lease);
-        var tenantDocument = leaseTenants.Count > 0
-            ? string.Join(", ", leaseTenants.Select(t => t.Document))
-            : lease?.Tenant?.Document;
+        Guid? tenantId;
+        string? tenantName;
+        string? tenantDocument;
+
+        if (lease is not null)
+        {
+            var leaseTenants = LeaseContractMapper.GetOrderedTenants(lease);
+            tenantName = LeaseContractMapper.FormatTenantsDisplayName(lease);
+            tenantDocument = leaseTenants.Count > 0
+                ? string.Join(", ", leaseTenants.Select(t => t.Document))
+                : lease.Tenant?.Document;
+            tenantId = inspection.TenantId ?? lease.TenantId;
+        }
+        else if (inspection.Tenant is not null)
+        {
+            tenantName = inspection.Tenant.FullName;
+            tenantDocument = inspection.Tenant.Document;
+            tenantId = inspection.TenantId;
+        }
+        else
+        {
+            tenantId = null;
+            tenantName = null;
+            tenantDocument = null;
+        }
 
         var propertySnapshot = new InspectionPropertySnapshotResponse(
             inspection.PropertyId,
@@ -59,7 +79,8 @@ public static class InspectionMapper
             string.IsNullOrWhiteSpace(tenantName) ? null : tenantName,
             string.IsNullOrWhiteSpace(tenantDocument) ? null : tenantDocument,
             lease?.StartDate,
-            lease?.EndDate);
+            lease?.EndDate,
+            tenantId);
 
         var rooms = inspection.Rooms
             .OrderBy(r => r.SortOrder)

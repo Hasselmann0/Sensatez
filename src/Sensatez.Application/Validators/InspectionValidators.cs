@@ -32,6 +32,16 @@ public class CreateInspectionRequestValidator : AbstractValidator<CreateInspecti
         RuleFor(x => x.PropertyId)
             .NotEmpty().WithMessage("O imóvel da vistoria é obrigatório.");
 
+        RuleFor(x => x.LeaseContractId)
+            .Must(id => id != Guid.Empty)
+            .When(x => x.LeaseContractId.HasValue)
+            .WithMessage("O contrato de locação informado é inválido.");
+
+        RuleFor(x => x.TenantId)
+            .Must(id => id != Guid.Empty)
+            .When(x => x.TenantId.HasValue)
+            .WithMessage("O locatário informado é inválido.");
+
         RuleFor(x => x.Type)
             .IsInEnum().WithMessage("O tipo de vistoria informado é inválido.");
 
@@ -98,6 +108,16 @@ public class UpdateInspectionRequestValidator : AbstractValidator<UpdateInspecti
 
         RuleFor(x => x.AgreementsAndNotes)
             .MaximumLength(4000).WithMessage("Os acordos e observações devem ter no máximo 4000 caracteres.");
+
+        RuleFor(x => x.LeaseContractId)
+            .Must(id => id != Guid.Empty)
+            .When(x => x.LeaseContractId.HasValue)
+            .WithMessage("O contrato de locação informado é inválido.");
+
+        RuleFor(x => x.TenantId)
+            .Must(id => id != Guid.Empty)
+            .When(x => x.TenantId.HasValue)
+            .WithMessage("O locatário informado é inválido.");
     }
 }
 

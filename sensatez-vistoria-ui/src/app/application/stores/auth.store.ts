@@ -9,12 +9,14 @@ import {
   NotificationPort,
   SessionStoragePort
 } from '../../domain/ports/ports.tokens';
+import { InspectionStore } from './inspection.store';
 
 @Injectable({ providedIn: 'root' })
 export class AuthStore {
   private readonly authPort = inject(AuthPort);
   private readonly sessionStorage = inject(SessionStoragePort);
   private readonly notification = inject(NotificationPort);
+  private readonly inspectionStore = inject(InspectionStore);
 
   private readonly _loading = signal<boolean>(false);
 
@@ -38,6 +40,8 @@ export class AuthStore {
   }
 
   logout(onSuccess?: () => void): void {
+    this.inspectionStore.clearAllPendingUploads();
+    this.inspectionStore.clearSelectedInspection();
     this.clearSession();
     this.notification.info('Sessão encerrada com segurança.');
     onSuccess?.();

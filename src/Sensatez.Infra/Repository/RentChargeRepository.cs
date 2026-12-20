@@ -140,6 +140,11 @@ public class RentChargeRepository(SensatezDbContext context) : IRentChargeReposi
                     .ThenInclude(ct => ct.Tenant)
             .FirstOrDefaultAsync(ch => ch.Id == id);
 
+    public async Task<IReadOnlyList<RentCharge>> GetByIdsForUpdateAsync(IReadOnlyCollection<Guid> ids) =>
+        await context.RentCharges
+            .Where(ch => ch.IsActive && ids.Contains(ch.Id))
+            .ToListAsync();
+
     public async Task SaveChangesAsync() =>
         await context.SaveChangesAsync();
 }

@@ -15,6 +15,7 @@ public class InspectionService(
     IInspectionRepository inspectionRepository,
     IPropertyRepository propertyRepository,
     ILeaseContractRepository leaseContractRepository,
+    ITenantRepository tenantRepository,
     IStorageService storageService,
     IValidator<CreateInspectionRequest> createValidator,
     IValidator<UpdateInspectionRequest> updateValidator,
@@ -89,23 +90,16 @@ public class InspectionService(
         if (!property.IsActive)
             throw new BusinessRuleException("O imóvel informado está inativo.");
 
-        LeaseContract? leaseContract = null;
-        if (request.LeaseContractId.HasValue)
-        {
-            leaseContract = await leaseContractRepository.GetByIdWithDetailsAsync(request.LeaseContractId.Value)
-                ?? throw new NotFoundException("Contrato de locação não encontrado.");
-
-            if (!leaseContract.IsActive)
-                throw new BusinessRuleException("O contrato de locação informado está inativo.");
-
-            if (leaseContract.PropertyId != request.PropertyId)
-                throw new BusinessRuleException("O contrato de locação informado não pertence ao imóvel selecionado.");
-        }
+        var (leaseContract, resolvedTenantId, resolvedTenant) = await ResolveLeaseAndTenantAsync(
+            request.PropertyId,
+            request.LeaseContractId,
+            request.TenantId);
 
         var inspection = new Inspection
         {
             PropertyId = request.PropertyId,
-            LeaseContractId = request.LeaseContractId,
+            LeaseContractId = leaseContract?.Id,
+            TenantId = resolvedTenantId,
             InspectorUserId = inspectorUserId,
             Type = request.Type,
             Status = InspectionStatus.Draft,
@@ -126,6 +120,7 @@ public class InspectionService(
 
         inspection.Property = property;
         inspection.LeaseContract = leaseContract;
+        inspection.Tenant = resolvedTenant;
 
         return inspection.ToDetailResponse(ResolveReadUrl, ResolvePdfReadUrl);
     }
@@ -142,6 +137,36 @@ public class InspectionService(
 
         EnsureNotCancelled(inspection);
 
+        var isEditingCover =
+            request.UpdateLeaseAndTenant ||
+            inspection.Type != request.Type ||
+            inspection.InspectionDate != request.InspectionDate ||
+            !string.Equals(inspection.InspectionTime, TrimOrNull(request.InspectionTime), StringComparison.Ordinal) ||
+            !string.Equals(inspection.InspectorName, request.InspectorName.Trim(), StringComparison.Ordinal) ||
+            !string.Equals(inspection.AccompaniedBy, TrimOrNull(request.AccompaniedBy), StringComparison.Ordinal) ||
+            !string.Equals(inspection.ContractReference, TrimOrNull(request.ContractReference), StringComparison.Ordinal) ||
+            inspection.ApproximateAreaSqm != request.ApproximateAreaSqm ||
+            inspection.IsFurnished != request.IsFurnished ||
+            !string.Equals(inspection.KeysAndControlsCount, TrimOrNull(request.KeysAndControlsCount), StringComparison.Ordinal);
+
+        if (isEditingCover && inspection.Status != InspectionStatus.Draft)
+            throw new BusinessRuleException("A capa da vistoria só pode ser editada enquanto a vistoria estiver em rascunho.");
+
+        LeaseContract? resolvedLeaseContract = null;
+        Tenant? resolvedTenant = null;
+        if (request.UpdateLeaseAndTenant)
+        {
+            var (leaseContract, resolvedTenantId, tenant) = await ResolveLeaseAndTenantAsync(
+                inspection.PropertyId,
+                request.LeaseContractId,
+                request.TenantId);
+
+            inspection.LeaseContractId = leaseContract?.Id;
+            inspection.TenantId = resolvedTenantId;
+            resolvedLeaseContract = leaseContract;
+            resolvedTenant = tenant;
+        }
+
         inspection.Type = request.Type;
         inspection.InspectionDate = request.InspectionDate;
         inspection.InspectionTime = TrimOrNull(request.InspectionTime);
@@ -154,6 +179,12 @@ public class InspectionService(
         inspection.AgreementsAndNotes = TrimOrNull(request.AgreementsAndNotes);
 
         await inspectionRepository.SaveChangesAsync(ct);
+
+        if (request.UpdateLeaseAndTenant)
+        {
+            inspection.LeaseContract = resolvedLeaseContract;
+            inspection.Tenant = resolvedTenant;
+        }
 
         return inspection.ToDetailResponse(ResolveReadUrl, ResolvePdfReadUrl);
     }
@@ -598,6 +629,39 @@ public class InspectionService(
         var downloadUrl = ResolvePdfReadUrl(inspection.PdfObjectKey)!;
 
         return new DownloadUrlResponse(downloadUrl, expiresAtUtc);
+    }
+
+    private async Task<(LeaseContract? LeaseContract, Guid? TenantId, Tenant? Tenant)> ResolveLeaseAndTenantAsync(
+        Guid propertyId,
+        Guid? leaseContractId,
+        Guid? tenantId)
+    {
+        if (leaseContractId.HasValue)
+        {
+            var leaseContract = await leaseContractRepository.GetByIdWithDetailsAsync(leaseContractId.Value)
+                ?? throw new NotFoundException("Contrato de locação não encontrado.");
+
+            if (!leaseContract.IsActive)
+                throw new BusinessRuleException("O contrato de locação informado está inativo.");
+
+            if (leaseContract.PropertyId != propertyId)
+                throw new BusinessRuleException("O contrato de locação informado não pertence ao imóvel selecionado.");
+
+            return (leaseContract, null, null);
+        }
+
+        if (tenantId.HasValue)
+        {
+            var tenant = await tenantRepository.GetByIdAsync(tenantId.Value)
+                ?? throw new NotFoundException("Locatário não encontrado.");
+
+            if (!tenant.IsActive)
+                throw new BusinessRuleException("O locatário informado está inativo.");
+
+            return (null, tenant.Id, tenant);
+        }
+
+        return (null, null, null);
     }
 
     private string? ResolveReadUrl(string objectKey) =>
