@@ -115,3 +115,21 @@ export interface OverdueSummaryResponse {
   items: OverdueChargeItemResponse[];
 }
 
+export interface BatchPayChargesRequest {
+  chargeIds: string[];
+  paymentMethod?: string;
+  markAsTransferredToOwner?: boolean;
+  notes?: string | null;
+}
+
+export interface BatchDeleteChargesRequest {
+  chargeIds: string[];
+  reason?: string | null;
+}
+
+export interface BatchChargeActionResponse {
+  processedCount: number;
+  totalAmountProcessed: number;
+  processedChargeIds: string[];
+}
+

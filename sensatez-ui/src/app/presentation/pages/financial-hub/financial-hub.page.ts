@@ -1,5 +1,6 @@
 import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
   FinancialHubStore,
@@ -39,6 +40,7 @@ const MONTH_NAMES = [
   standalone: true,
   imports: [
     CommonModule,
+    FormsModule,
     CurrencyPipe,
     DatePipe,
     KpiMetricCardComponent,
@@ -213,8 +215,109 @@ export class FinancialHubPageComponent implements OnInit {
     return cell?.charges ?? [];
   });
 
+  readonly selectedOverdueIds = signal<Set<string>>(new Set());
+
+  readonly selectedOverdueItems = computed(() => {
+    const ids = this.selectedOverdueIds();
+    return (this.hubStore.overdueData()?.items ?? []).filter(i => ids.has(i.chargeId));
+  });
+
+  readonly selectedOverdueOriginalTotal = computed(() =>
+    this.selectedOverdueItems().reduce((acc, i) => acc + i.originalAmount, 0)
+  );
+
+  readonly allOverdueSelected = computed(() => {
+    const items = this.hubStore.overdueData()?.items ?? [];
+    return items.length > 0 && this.selectedOverdueItems().length === items.length;
+  });
+
+  readonly someOverdueSelected = computed(() => {
+    const sel = this.selectedOverdueItems().length;
+    const total = (this.hubStore.overdueData()?.items ?? []).length;
+    return sel > 0 && sel < total;
+  });
+
+  readonly batchModalMode = signal<'pay' | 'delete' | null>(null);
+  batchPaymentMethod = 'Pix';
+  batchMarkTransferred = true;
+  batchNotes = '';
+
   ngOnInit(): void {
     this.hubStore.loadAllHubData();
+  }
+
+  isOverdueSelected(chargeId: string): boolean {
+    return this.selectedOverdueIds().has(chargeId);
+  }
+
+  toggleOverdueSelection(chargeId: string): void {
+    const next = new Set(this.selectedOverdueIds());
+    if (next.has(chargeId)) {
+      next.delete(chargeId);
+    } else {
+      next.add(chargeId);
+    }
+    this.selectedOverdueIds.set(next);
+  }
+
+  toggleAllOverdueSelection(checked: boolean): void {
+    if (!checked) {
+      this.clearOverdueSelection();
+      return;
+    }
+    const items = this.hubStore.overdueData()?.items ?? [];
+    this.selectedOverdueIds.set(new Set(items.map(i => i.chargeId)));
+  }
+
+  clearOverdueSelection(): void {
+    this.selectedOverdueIds.set(new Set());
+  }
+
+  openBatchModal(mode: 'pay' | 'delete'): void {
+    if (this.selectedOverdueItems().length === 0) return;
+    this.batchPaymentMethod = 'Pix';
+    this.batchMarkTransferred = true;
+    this.batchNotes = '';
+    this.batchModalMode.set(mode);
+  }
+
+  closeBatchModal(): void {
+    if (this.hubStore.batchProcessing()) return;
+    this.batchModalMode.set(null);
+  }
+
+  confirmBatchPay(): void {
+    const chargeIds = this.selectedOverdueItems().map(i => i.chargeId);
+    if (chargeIds.length === 0) return;
+    const notes = this.batchNotes.trim();
+    this.hubStore.batchPayOverdueCharges(
+      {
+        chargeIds,
+        paymentMethod: this.batchPaymentMethod,
+        markAsTransferredToOwner: this.batchMarkTransferred,
+        notes: notes ? notes : null
+      },
+      () => {
+        this.clearOverdueSelection();
+        this.batchModalMode.set(null);
+      }
+    );
+  }
+
+  confirmBatchDelete(): void {
+    const chargeIds = this.selectedOverdueItems().map(i => i.chargeId);
+    if (chargeIds.length === 0) return;
+    const reason = this.batchNotes.trim();
+    this.hubStore.batchDeleteOverdueCharges(
+      {
+        chargeIds,
+        reason: reason ? reason : null
+      },
+      () => {
+        this.clearOverdueSelection();
+        this.batchModalMode.set(null);
+      }
+    );
   }
 
   selectCalendarDay(dayNumber: number | null): void {

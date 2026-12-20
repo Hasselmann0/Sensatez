@@ -10,7 +10,9 @@ namespace Sensatez.Application.Services;
 
 public class RentChargeService(
     IRentChargeRepository chargeRepository,
-    IValidator<PayChargeRequest> payValidator) : IRentChargeService
+    IValidator<PayChargeRequest> payValidator,
+    IValidator<BatchPayChargesRequest> batchPayValidator,
+    IValidator<BatchDeleteChargesRequest> batchDeleteValidator) : IRentChargeService
 {
     public async Task<CalendarMonthResponse> GetCalendarMonthAsync(int year, int month)
     {
@@ -214,6 +216,102 @@ public class RentChargeService(
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         return charge.ToDetailResponse(today);
+    }
+
+    public async Task<BatchChargeActionResponse> BatchPayChargesAsync(BatchPayChargesRequest request)
+    {
+        await batchPayValidator.ValidateAndThrowAsync(request);
+
+        var charges = await chargeRepository.GetByIdsForUpdateAsync(request.ChargeIds);
+        if (charges.Count != request.ChargeIds.Count)
+            throw new NotFoundException("Uma ou mais cobranças selecionadas não foram encontradas ou estão inativas.");
+
+        if (charges.Any(c => c.Status != ChargeStatus.Pending))
+            throw new BusinessRuleException("Apenas cobranças em aberto (pendentes) podem receber baixa em lote.");
+
+        var paymentMethod = request.PaymentMethod.Trim();
+        var batchNote = !string.IsNullOrWhiteSpace(request.Notes)
+            ? $"[Baixa em lote]: {request.Notes.Trim()}"
+            : "[Baixa em lote — sem multa/juros]";
+
+        foreach (var charge in charges)
+        {
+            var (totalAmount, commissionAmount, netOwnerAmount) = RentCalculator.CalculateSplit(
+                charge.OriginalAmount,
+                0m,
+                0m,
+                0m,
+                charge.CommissionPercentage);
+
+            charge.PenaltyAmount = 0m;
+            charge.InterestAmount = 0m;
+            charge.DiscountAmount = 0m;
+            charge.TotalAmount = totalAmount;
+            charge.CommissionAmount = commissionAmount;
+            charge.NetOwnerAmount = netOwnerAmount;
+            charge.Status = ChargeStatus.Paid;
+            charge.PaidAt = charge.DueDate.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
+            charge.PaidAmount = totalAmount;
+            charge.PaymentMethod = paymentMethod;
+
+            if (request.MarkAsTransferredToOwner)
+            {
+                charge.IsTransferredToOwner = true;
+                charge.TransferredToOwnerAt = charge.PaidAt;
+            }
+
+            charge.Notes = AppendChargeNote(charge.Notes, batchNote);
+        }
+
+        await chargeRepository.SaveChangesAsync();
+
+        return new BatchChargeActionResponse(
+            charges.Count,
+            charges.Sum(c => c.TotalAmount),
+            charges.Select(c => c.Id).ToList());
+    }
+
+    public async Task<BatchChargeActionResponse> BatchDeleteChargesAsync(BatchDeleteChargesRequest request)
+    {
+        await batchDeleteValidator.ValidateAndThrowAsync(request);
+
+        var charges = await chargeRepository.GetByIdsForUpdateAsync(request.ChargeIds);
+        if (charges.Count != request.ChargeIds.Count)
+            throw new NotFoundException("Uma ou mais cobranças selecionadas não foram encontradas ou estão inativas.");
+
+        if (charges.Any(c => c.Status == ChargeStatus.Paid))
+            throw new BusinessRuleException("Não é possível excluir cobranças que já foram pagas.");
+
+        var deleteNote = !string.IsNullOrWhiteSpace(request.Reason)
+            ? $"[Excluída em lote]: {request.Reason.Trim()}"
+            : null;
+
+        foreach (var charge in charges)
+        {
+            charge.IsActive = false;
+            charge.Status = ChargeStatus.Cancelled;
+
+            if (deleteNote is not null)
+            {
+                charge.Notes = AppendChargeNote(charge.Notes, deleteNote);
+            }
+        }
+
+        await chargeRepository.SaveChangesAsync();
+
+        return new BatchChargeActionResponse(
+            charges.Count,
+            charges.Sum(c => c.OriginalAmount),
+            charges.Select(c => c.Id).ToList());
+    }
+
+    private static string AppendChargeNote(string? existing, string addition)
+    {
+        const int maxLength = 1000;
+        var combined = string.IsNullOrWhiteSpace(existing)
+            ? addition
+            : $"{existing} | {addition}";
+        return combined.Length <= maxLength ? combined : combined[..maxLength];
     }
 }
 

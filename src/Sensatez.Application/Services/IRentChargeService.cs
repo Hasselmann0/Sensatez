@@ -11,5 +11,7 @@ public interface IRentChargeService
     Task<RentChargeDetailResponse> MarkAsTransferredToOwnerAsync(Guid chargeId, TransferToOwnerRequest request);
     Task<OverdueSummaryResponse> GetOverdueChargesAsync();
     Task<RentChargeDetailResponse> UpdateNotesAsync(Guid chargeId, UpdateChargeNotesRequest request);
+    Task<BatchChargeActionResponse> BatchPayChargesAsync(BatchPayChargesRequest request);
+    Task<BatchChargeActionResponse> BatchDeleteChargesAsync(BatchDeleteChargesRequest request);
 }
 

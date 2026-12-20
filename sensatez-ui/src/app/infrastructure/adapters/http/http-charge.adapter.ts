@@ -3,6 +3,9 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
+  BatchChargeActionResponse,
+  BatchDeleteChargesRequest,
+  BatchPayChargesRequest,
   CalendarMonthResponse,
   OverdueSummaryResponse,
   PayChargeRequest,
@@ -42,6 +45,14 @@ export class HttpChargeAdapter extends ChargePort {
 
   override updateNotes(id: string, request: UpdateChargeNotesRequest): Observable<RentChargeDetailResponse> {
     return this.http.patch<RentChargeDetailResponse>(`${this.baseUrl}/${id}/notes`, request);
+  }
+
+  override batchPay(request: BatchPayChargesRequest): Observable<BatchChargeActionResponse> {
+    return this.http.post<BatchChargeActionResponse>(`${this.baseUrl}/batch/pay`, request);
+  }
+
+  override batchDelete(request: BatchDeleteChargesRequest): Observable<BatchChargeActionResponse> {
+    return this.http.post<BatchChargeActionResponse>(`${this.baseUrl}/batch/delete`, request);
   }
 }
 
