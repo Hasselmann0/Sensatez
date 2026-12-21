@@ -299,3 +299,5 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy", timestamp = Dat
    .AllowAnonymous();
 
 app.Run();
+
+public partial class Program;
