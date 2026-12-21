@@ -5,4 +5,8 @@
     <Project Path="src/Sensatez.Domain/Sensatez.Domain.csproj" />
     <Project Path="src/Sensatez.Infra/Sensatez.Infra.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sensatez.UnitTests/Sensatez.UnitTests.csproj" />
+    <Project Path="tests/Sensatez.IntegrationTests/Sensatez.IntegrationTests.csproj" />
+  </Folder>
 </Solution>
